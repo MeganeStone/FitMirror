@@ -34,9 +34,11 @@ class Settings:
 
     dashscope_api_key: str = ""
     dashscope_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-    qwen_text_model: str = "qwen3.7-max"
+    qwen_text_model: str = "qwen3.8-flash"
     qwen_vl_model: str = "qwen3.7-flash"
     qwen_enable_thinking: bool = False
+    # 推荐时是否把顾客全身照（压缩到长边 1024）一并给推荐模型看；需推荐模型支持图片输入
+    qwen_recommend_photo: bool = True
 
     tryon_provider: str = "aidge"
     aidge_base_url: str = "https://aidge.cn-beijing.aliyuncs.com"
@@ -103,9 +105,10 @@ def load_settings() -> Settings:
         dashscope_base_url=os.getenv(
             "DASHSCOPE_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1"
         ).strip(),
-        qwen_text_model=os.getenv("QWEN_TEXT_MODEL", "qwen3.7-max").strip(),
+        qwen_text_model=os.getenv("QWEN_TEXT_MODEL", "qwen3.8-flash").strip(),
         qwen_vl_model=os.getenv("QWEN_VL_MODEL", "qwen3.7-flash").strip(),
         qwen_enable_thinking=_env_bool("QWEN_ENABLE_THINKING", False),
+        qwen_recommend_photo=_env_bool("QWEN_RECOMMEND_PHOTO", True),
         tryon_provider=os.getenv("TRYON_PROVIDER", "aidge").strip(),
         aidge_base_url=os.getenv("AIDGE_BASE_URL", "https://aidge.cn-beijing.aliyuncs.com").strip(),
         aidge_api_key=os.getenv("AIDGE_API_KEY", "").strip(),

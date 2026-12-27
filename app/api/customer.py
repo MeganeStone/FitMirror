@@ -130,6 +130,20 @@ def create_recommendation(request: Request, payload: RecommendationRequest) -> d
         if session is None:
             raise api_error(400, "SESSION_NOT_FOUND", "会话不存在或已过期，请重新开始")
 
+    # 推荐模型支持看图时（默认开启），把可用的全身照缩略图一并交给推荐模型参考体型/比例/肤色/气质
+    photo_for_llm = None
+    if (
+        session is not None
+        and settings.qwen_recommend_photo
+        and session.photo_path
+        and session.photo_path.is_file()
+        and (session.photo_check or {}).get("usable")
+    ):
+        try:
+            photo_for_llm = _resize_for_vlm(session.photo_path.read_bytes())
+        except OSError:
+            photo_for_llm = None
+
     styles = [s.strip() for s in payload.style_preference if s.strip()][:5]
     with db_session(settings) as conn:
         try:
@@ -143,6 +157,7 @@ def create_recommendation(request: Request, payload: RecommendationRequest) -> d
                 budget=payload.budget,
                 notes=payload.notes.strip(),
                 photo_check=session.photo_check if session else None,
+                photo_for_llm=photo_for_llm,
                 exclude_outfit_ids=payload.exclude_outfit_ids,
                 target_item=payload.target_item,
                 season_intent=payload.season_intent,

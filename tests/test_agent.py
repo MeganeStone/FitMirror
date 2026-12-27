@@ -1,4 +1,4 @@
-"""M2：推荐 Agent（候选筛选、结构化校验、重试、规则降级、换一批）与推荐接口测试。"""
+"""M2：推荐 Agent（候选筛选、结构化校验、重试、规则降级、换一批、带图推荐）与推荐接口测试。"""
 
 from __future__ import annotations
 
@@ -210,6 +210,57 @@ def test_recommend_llm_success(settings_ready, conn):
     assert "不喜欢太紧身" in user_text
     assert "SH001" in user_text and "PT003" in user_text
     assert "image_url" not in user_text
+
+
+def test_recommend_sends_photo_to_multimodal_llm(settings_ready, conn):
+    """推荐模型支持看图时，把全身照以 data URL 附图 + 文字提示一起发送。"""
+    first, second = two_valid_outfits()
+    fake = FakeClient([llm_json(first, second)])
+    photo_check = {
+        "usable": True,
+        "checked": True,
+        "body_observation": {"build": "偏瘦", "shoulder": "偏窄"},
+        "styling_hints": ["浅色上装能提亮气色"],
+    }
+    result = agent.recommend(
+        settings_ready,
+        conn,
+        height_cm=175,
+        weight_kg=68,
+        occasion="通勤",
+        photo_check=photo_check,
+        photo_for_llm=b"\xff\xd8\xff-fake-jpeg",
+        client=fake,
+    )
+    assert result["degraded"] is False
+    user_content = fake.calls[0]["messages"][1]["content"]
+    assert isinstance(user_content, list)
+    assert user_content[0]["type"] == "text"
+    text = user_content[0]["text"]
+    assert "【顾客全身照】见附图" in text
+    assert "体型 偏瘦" in text
+    image_part = user_content[1]
+    assert image_part["type"] == "image_url"
+    assert image_part["image_url"]["url"].startswith("data:image/jpeg;base64,")
+
+
+def test_recommend_photo_error_falls_back_to_text(settings_ready, conn):
+    """带图请求失败（如模型不支持图片）时，自动退回纯文本再试一次。"""
+    first, second = two_valid_outfits()
+    fake = FakeClient([LLMError("invalid image"), llm_json(first, second)])
+    result = agent.recommend(
+        settings_ready,
+        conn,
+        height_cm=175,
+        weight_kg=68,
+        occasion="通勤",
+        photo_for_llm=b"\xff\xd8fake",
+        client=fake,
+    )
+    assert result["degraded"] is False
+    assert len(fake.calls) == 2
+    assert isinstance(fake.calls[0]["messages"][1]["content"], list)
+    assert isinstance(fake.calls[1]["messages"][1]["content"], str)
 
 
 def test_recommend_retries_on_invalid_output_then_succeeds(settings_ready, conn):
@@ -599,6 +650,34 @@ def test_recommendation_endpoint_saves_into_session(client, settings):
     assert session.recommendation is not None
     assert session.recommendation["recommendation_id"] == body["recommendation_id"]
     assert set(session.outfits) == {o["outfit_id"] for o in body["outfits"]}
+
+
+def test_recommendation_endpoint_forwards_photo_to_recommender(client, settings, monkeypatch):
+    """会话里有可用全身照时，推荐接口把缩略图（JPEG 字节）交给推荐模型参考。"""
+    _post_import(client)
+    photo_resp = client.post(
+        "/api/sessions/photos",
+        files={"file": ("p.jpg", _make_jpeg(), "image/jpeg")},
+    )
+    assert photo_resp.status_code == 200
+    assert photo_resp.json()["photo_check"]["usable"] is True
+    session_id = photo_resp.json()["session_id"]
+
+    captured: dict = {}
+
+    def fake_recommend(settings_arg, conn, **kwargs):
+        captured.update(kwargs)
+        raise agent.NoCandidateProductsError("测试中止")
+
+    monkeypatch.setattr(agent, "recommend", fake_recommend)
+    resp = client.post(
+        "/api/recommendations",
+        json={"session_id": session_id, "height_cm": 175, "weight_kg": 68, "occasion": "通勤"},
+    )
+    assert resp.status_code == 422
+    photo = captured.get("photo_for_llm")
+    assert isinstance(photo, bytes) and photo.startswith(b"\xff\xd8")
+    assert captured["photo_check"]["usable"] is True
 
 
 def test_recommendation_without_session_id_works(client):

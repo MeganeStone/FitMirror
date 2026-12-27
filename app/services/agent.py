@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import sqlite3
 import uuid
@@ -61,6 +62,7 @@ SYSTEM_PROMPT = """你是男装店的资深搭配顾问，为到店顾客给出�
 13. 季节与环境：结合「当前环境」（当前季节、月份、店铺地区）判断当地气候（如北方冬季寒冷、南方冬季温和），只推荐适合该气候的厚度与面料；顾客明确填写了购买意向、季节意向或厚薄偏好时，以顾客意向为准（例如冬天要买去热带穿的短袖，也要照办）。
 14. 购买意向：若顾客有「购买意向」（如主要想买毛衣/短袖/外套），每套搭配都必须包含 1 件符合该意向的单品，并围绕它搭配成套（上装 + 下装，可再配外套/鞋/配饰）；即使顾客只想买一件，也给出完整成套方案供参考（顾客可能顺带多买），并在 reason 里说明主推单品与顺带搭配。
 15. 套名与内容一致：只有上装 + 下装两件时，不要用「叠穿」「层次」等词命名或描述；使用「叠穿」就必须确实配有外套或内搭。tips 中可补充鞋、配饰等完整造型建议（即使该套没有选鞋/配饰）。
+16. 顾客全身照（若附图）：只用于辅助判断体型、比例、肤色与整体气质，从而挑选更修饰身材、更衬肤色的款式与颜色；严禁评论或描述顾客的长相美丑、年龄、身份、背景等；不要照搬或优先推荐照片里原有的穿搭，仍以店内候选商品为准。
 
 【输出格式】
 只输出一个 JSON 对象，不要输出 Markdown 代码块、解释或多余文字。结构如下：
@@ -293,7 +295,8 @@ def _build_messages(
     target_item: str | None = None,
     season_intent: str | None = None,
     thickness: str | None = None,
-) -> list[dict[str, str]]:
+    photo_for_llm: bytes | None = None,
+) -> list[dict[str, Any]]:
     today = date.today()
     lines = [
         f"身高：{_fmt_num(height_cm)} cm；体重：{_fmt_num(weight_kg)} kg；"
@@ -359,9 +362,26 @@ def _build_messages(
         + "\n商品数据>>>"
     )
     parts.append("请基于以上信息输出搭配 JSON。")
+    if photo_for_llm:
+        parts.append(
+            "【顾客全身照】见附图（仅用于判断体型、比例、肤色与气质风格，不评价外貌，不照搬原有穿搭）。"
+        )
+    user_text = "\n\n".join(parts)
+    if not photo_for_llm:
+        return [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_text},
+        ]
+    image_url = "data:image/jpeg;base64," + base64.b64encode(photo_for_llm).decode("ascii")
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": "\n\n".join(parts)},
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": user_text},
+                {"type": "image_url", "image_url": {"url": image_url}},
+            ],
+        },
     ]
 
 
@@ -578,6 +598,7 @@ def recommend(
     budget: float | None = None,
     notes: str = "",
     photo_check: dict[str, Any] | None = None,
+    photo_for_llm: bytes | None = None,
     exclude_outfit_ids: list[str] | None = None,
     client: DashScopeClient | None = None,
     season: str | None = None,
@@ -633,7 +654,7 @@ def recommend(
         )
 
     size_advice = sizing.get_size_advice(conn, height_cm, weight_kg)
-    messages = _build_messages(
+    message_kwargs = dict(
         height_cm=height_cm,
         weight_kg=weight_kg,
         occasion=occasion,
@@ -649,6 +670,7 @@ def recommend(
         season_intent=season_intent,
         thickness=thickness,
     )
+    messages = _build_messages(photo_for_llm=photo_for_llm, **message_kwargs)
 
     client = client or DashScopeClient(settings)
     cleaned: list[dict[str, Any]] = []
@@ -663,6 +685,12 @@ def recommend(
                 max_tokens=3000,
             )
         except LLMError:
+            if photo_for_llm:
+                # 推荐模型不支持图片或带图请求失败时，退回纯文本再试一次
+                photo_for_llm = None
+                messages = _build_messages(photo_for_llm=None, **message_kwargs)
+                errors = ["llm_error"]
+                continue
             errors = ["llm_error"]
             break
 
