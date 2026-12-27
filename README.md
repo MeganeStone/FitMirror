@@ -2,7 +2,7 @@
 
 男装店 AI 穿搭顾问与虚拟试穿工具：顾客用手机打开 H5，填写身高体重（可选上传全身照），Agent 结合店内真实服装数据推荐 2~3 套搭配，并可调用 AI 试衣模型把选定搭配「穿」到顾客身上生成效果图。
 
-> 当前状态：**MVP v1.0（M0–M4 已全部完成）**。推荐用百炼 `qwen3.5-plus`，照片预检用 `qwen3.7-flash`，试衣用阿里云 Aidge `AiTryOn`（真实出图约 15~25 秒/张，0.4 元/张，仅成功计费；首次开通 90 天内有免费额度）。店铺数据与顾客照片只保存在本地 `data/`，不纳入版本控制。
+> 当前状态：**MVP v1.0（M0–M4 已全部完成）**。推荐用百炼 `qwen3.7-max`（旗舰，审美更好），照片预检用 `qwen3.7-flash`，试衣用阿里云 Aidge `AiTryOn`（真实出图约 15~25 秒/张，0.4 元/张，仅成功计费；首次开通 90 天内有免费额度）。店铺数据与顾客照片只保存在本地 `data/`，不纳入版本控制。
 
 ## 文档索引
 
@@ -22,7 +22,7 @@
 ## 技术栈（已定）
 
 - 后端：Python 3.11+ / FastAPI / SQLite / httpx / Pydantic v2（项目内 `.venv`）
-- 模型：阿里云百炼 `qwen3.5-plus`（推荐）、`qwen3.7-flash`（看照片，默认关闭深度思考 `QWEN_ENABLE_THINKING=false`）；虚拟试衣用阿里云 Aidge `AiTryOn`（`TRYON_PROVIDER=aidge`，`mock` 可离线联调）；百炼 `aitryon-plus` 经实测已不可用（404 Model not exist）
+- 模型：阿里云百炼 `qwen3.7-max`（推荐，旗舰；想省钱可在 `.env` 换 `qwen3.7-plus` / `qwen3.5-plus`）、`qwen3.7-flash`（看照片，默认关闭深度思考 `QWEN_ENABLE_THINKING=false`）；虚拟试衣用阿里云 Aidge `AiTryOn`（`TRYON_PROVIDER=aidge`，`mock` 可离线联调）；百炼 `aitryon-plus` 经实测已不可用（404 Model not exist）
 - 前端：原生 HTML/CSS/JS H5 单页，由 FastAPI 托管，无构建步骤
 - 存储：本地 `data/`（gitignore）+ 阿里云 OSS 临时签名链接（供试衣 API 拉图，任务后即删）
 
