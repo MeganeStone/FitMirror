@@ -131,14 +131,32 @@
         </div>
       </section>
 
-      <!-- 步骤 3：待 M2 接入推荐结果 -->
-      <section class="screen hidden" id="screen-pending">
-        <div class="pending-card">
-          <div class="pending-badge">下一步 · M2</div>
-          <h2>信息已准备好</h2>
-          <p class="sub">推荐结果将在下一阶段（M2）接入，届时这里会展示 2~3 套搭配卡片。</p>
-          <div id="pendingSummary" class="pending-summary"></div>
-          <button class="btn ghost" id="btnBackProfile" type="button">返回修改信息</button>
+      <!-- 步骤 3：推荐结果 -->
+      <section class="screen hidden" id="screen-result">
+        <div id="resultLoading" class="loading-card hidden">
+          <div class="spinner"></div>
+          <div class="loading-title">顾问正在为你挑选搭配…</div>
+          <div class="loading-sub">通常需要 10~30 秒（最多约 1 分钟），请不要关闭页面</div>
+        </div>
+
+        <div id="resultError" class="error-card hidden">
+          <div class="error-title">搭配生成失败</div>
+          <div class="error-msg" id="resultErrorMsg"></div>
+          <button class="btn primary" id="btnRetryRecommend" type="button">重试</button>
+          <button class="btn ghost" id="btnErrorBack" type="button">返回修改身形信息</button>
+        </div>
+
+        <div id="resultBody" class="hidden">
+          <div class="screen-head">
+            <h2>为你挑的搭配</h2>
+            <p class="sub">结合店内现货与你的身形、场合挑选，到店可直接报商品编号试穿实物。</p>
+          </div>
+          <div id="resultProfile" class="result-profile"></div>
+          <div id="resultOutfits" class="outfit-list"></div>
+          <div class="result-actions">
+            <button class="btn primary" id="btnMoreOutfits" type="button">换一批</button>
+            <button class="btn ghost" id="btnEditProfile" type="button">修改身形信息</button>
+          </div>
         </div>
       </section>
     </main>

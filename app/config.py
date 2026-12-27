@@ -35,7 +35,8 @@ class Settings:
     dashscope_api_key: str = ""
     dashscope_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
     qwen_text_model: str = "qwen3.5-plus"
-    qwen_vl_model: str = "qwen3.5-flash"
+    qwen_vl_model: str = "qwen3.7-flash"
+    qwen_enable_thinking: bool = False
 
     tryon_provider: str = "dashscope_aitryon_plus"
     tryon_model: str = "aitryon-plus"
@@ -98,7 +99,8 @@ def load_settings() -> Settings:
             "DASHSCOPE_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1"
         ).strip(),
         qwen_text_model=os.getenv("QWEN_TEXT_MODEL", "qwen3.5-plus").strip(),
-        qwen_vl_model=os.getenv("QWEN_VL_MODEL", "qwen3.5-flash").strip(),
+        qwen_vl_model=os.getenv("QWEN_VL_MODEL", "qwen3.7-flash").strip(),
+        qwen_enable_thinking=_env_bool("QWEN_ENABLE_THINKING", False),
         tryon_provider=os.getenv("TRYON_PROVIDER", "dashscope_aitryon_plus").strip(),
         tryon_model=os.getenv("TRYON_MODEL", "aitryon-plus").strip(),
         oss_endpoint=os.getenv("OSS_ENDPOINT", "").strip(),

@@ -165,27 +165,76 @@ textarea {
 }
 textarea:focus { border-color: var(--accent); background: #fff; }
 
-/* 占位结果页（M2 接入前） */
-.pending-card {
+/* 推荐结果页 */
+.loading-card {
   background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+  padding: 36px 20px; margin-top: 30px; text-align: center;
+}
+.spinner {
+  width: 34px; height: 34px; margin: 0 auto 14px; border-radius: 50%;
+  border: 3px solid var(--line); border-top-color: var(--accent);
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-title { font-size: 17px; font-weight: 600; }
+.loading-sub { font-size: 13px; color: var(--muted); margin-top: 6px; }
+.error-card {
+  background: var(--card); border: 1px solid #f3c1c1; border-radius: 18px;
   padding: 26px 20px; margin-top: 24px; text-align: center;
 }
-.pending-badge {
+.error-title { font-size: 17px; font-weight: 600; color: var(--bad); margin-bottom: 6px; }
+.error-msg { font-size: 13px; color: var(--muted); margin-bottom: 16px; line-height: 1.6; }
+.error-card .btn + .btn { margin-top: 6px; }
+
+.result-profile {
+  background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+  padding: 14px 16px; margin-bottom: 14px;
+}
+.profile-summary { font-size: 16px; font-weight: 700; }
+.size-advice { margin-top: 6px; font-size: 13px; }
+.size-note { margin-top: 4px; font-size: 12px; color: var(--muted); line-height: 1.55; }
+
+.outfit-list { display: flex; flex-direction: column; gap: 14px; }
+.outfit-card {
+  background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px;
+}
+.outfit-head { margin-bottom: 12px; }
+.outfit-style {
   display: inline-block; background: var(--accent-soft); color: var(--accent);
-  font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 12px; margin-bottom: 10px;
+  font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
 }
-.pending-card h2 { margin: 0 0 8px; font-size: 20px; }
-.pending-card .sub { color: var(--muted); font-size: 14px; margin: 0 0 18px; }
-.pending-summary {
-  text-align: left; background: #faf8f5; border-radius: 12px; padding: 4px 14px; margin-bottom: 18px;
+.outfit-name { font-size: 17px; margin: 8px 0 0; line-height: 1.42; }
+.outfit-items { display: flex; flex-direction: column; gap: 10px; }
+.outfit-item { display: flex; gap: 10px; align-items: flex-start; }
+.item-thumb {
+  width: 54px; height: 70px; border-radius: 8px; object-fit: cover;
+  background: #f1ede8; border: 1px solid var(--line); flex-shrink: 0;
 }
-.pending-row {
-  display: flex; justify-content: space-between; gap: 14px; padding: 9px 0;
-  border-bottom: 1px solid var(--line); font-size: 14px;
+.item-thumb-empty {
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; color: #9ca3af;
 }
-.pending-row:last-child { border-bottom: 0; }
-.pending-k { color: var(--muted); flex-shrink: 0; }
-.pending-v { text-align: right; word-break: break-all; }
+.item-info { flex: 1; min-width: 0; }
+.item-name { font-size: 14px; font-weight: 600; display: block; }
+.item-meta { font-size: 12px; color: var(--muted); display: block; margin-top: 1px; }
+.item-reason { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.5; }
+.item-price { font-size: 14px; font-weight: 600; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.outfit-total {
+  display: flex; justify-content: space-between; align-items: baseline;
+  margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 13px; color: var(--muted);
+}
+.outfit-total b { font-size: 18px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.outfit-reason {
+  margin-top: 10px; font-size: 13px; color: var(--ink); background: #faf8f5;
+  border-radius: 10px; padding: 10px 12px; line-height: 1.65;
+}
+.outfit-reason-label { font-weight: 600; display: block; margin-bottom: 2px; color: var(--muted); font-size: 12px; }
+.outfit-tips { margin: 8px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+.outfit-tips li { margin: 2px 0; }
+.outfit-foot { margin-top: 14px; }
+.outfit-foot .btn { padding: 12px 16px; font-size: 15px; }
+.tryon-reason { margin-top: 6px; font-size: 12px; color: var(--muted); line-height: 1.55; }
+.result-actions { display: flex; flex-direction: column; gap: 6px; margin-top: 18px; }
 
 /* 轻提示 */
 .toast {

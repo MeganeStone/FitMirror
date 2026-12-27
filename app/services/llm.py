@@ -65,6 +65,7 @@ class DashScopeClient:
         messages: list[dict[str, Any]],
         temperature: float = 0.2,
         max_tokens: int | None = None,
+        enable_thinking: bool | None = None,
     ) -> str:
         if not self._settings.dashscope_api_key:
             raise LLMError("未配置 DASHSCOPE_API_KEY")
@@ -76,6 +77,10 @@ class DashScopeClient:
         }
         if max_tokens is not None:
             payload["max_tokens"] = max_tokens
+        if enable_thinking is None:
+            enable_thinking = self._settings.qwen_enable_thinking
+        # 混合思考模型（如 qwen3.7-flash）可关闭深度思考，降低延迟与 token 消耗
+        payload["enable_thinking"] = bool(enable_thinking)
         headers = {
             "Authorization": f"Bearer {self._settings.dashscope_api_key}",
             "Content-Type": "application/json",

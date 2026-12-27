@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -84,3 +86,60 @@ class PhotoUploadResponse(BaseModel):
     session_id: str
     expires_at: str
     photo_check: PhotoCheckSchema
+
+
+class RecommendationRequest(BaseModel):
+    session_id: str | None = None
+    height_cm: float = Field(ge=150, le=200)
+    weight_kg: float = Field(ge=40, le=150)
+    occasion: Literal["通勤", "约会", "朋友聚会", "日常休闲", "正式场合"]
+    style_preference: list[str] = Field(default_factory=list, max_length=5)
+    budget: float | None = Field(default=None, ge=50, le=100000)
+    notes: str = Field(default="", max_length=100)
+    exclude_outfit_ids: list[str] = Field(default_factory=list, max_length=20)
+
+
+class RecommendationProfileSchema(BaseModel):
+    height_cm: float
+    weight_kg: float
+    bmi: float
+    build: str
+    occasion: str
+    summary: str
+
+
+class SizeAdviceSchema(BaseModel):
+    top_size: str | None
+    bottom_size: str | None
+    notes: list[str] = Field(default_factory=list)
+
+
+class OutfitItemSchema(BaseModel):
+    product_id: str
+    name: str
+    role: str
+    color: str
+    recommended_size: str
+    price: float
+    image_url: str | None
+    reason: str
+
+
+class OutfitSchema(BaseModel):
+    outfit_id: str
+    name: str
+    style: str
+    items: list[OutfitItemSchema]
+    price_total: float
+    reason: str
+    tips: list[str] = Field(default_factory=list)
+    tryon_supported: bool
+    tryon_unsupported_reason: str | None
+
+
+class RecommendationResponse(BaseModel):
+    recommendation_id: str
+    degraded: bool
+    profile: RecommendationProfileSchema
+    size_advice: SizeAdviceSchema
+    outfits: list[OutfitSchema]

@@ -2,7 +2,8 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
-  var SCREENS = ["welcome", "photo", "profile", "pending"];
+  var SCREENS = ["welcome", "photo", "profile", "result"];
+  var ROLE_LABELS = { top: "上装", bottom: "下装", outer: "外套", shoes: "鞋", accessory: "配饰" };
 
   var state = {
     sessionId: null,
@@ -10,7 +11,10 @@
     occasion: "",
     styles: [],
     budget: "不限",
-    uploading: false
+    uploading: false,
+    requesting: false,
+    lastPayload: null,
+    recommendations: null
   };
 
   function makeEl(tag, text, className) {
@@ -18,6 +22,12 @@
     if (text !== undefined && text !== null) el.textContent = text;
     if (className) el.className = className;
     return el;
+  }
+
+  function fmtPrice(value) {
+    var n = Number(value);
+    if (!isFinite(n)) return "¥-";
+    return "¥" + (Number.isInteger(n) ? String(n) : n.toFixed(2));
   }
 
   /* ---------- 屏幕切换与步骤条 ---------- */
@@ -31,7 +41,7 @@
   }
 
   function updateSteps(screen) {
-    var map = { welcome: 0, photo: 1, profile: 2, pending: 3 };
+    var map = { welcome: 0, photo: 1, profile: 2, result: 3 };
     var current = map[screen] || 0;
     var steps = $("steps");
     steps.classList.toggle("hidden", current === 0);
@@ -68,6 +78,12 @@
       throw err;
     }
     return data;
+  }
+
+  function clearSession() {
+    state.sessionId = null;
+    state.photoCheck = null;
+    try { sessionStorage.removeItem("fitmirror_session"); } catch (e) { /* ignore */ }
   }
 
   /* ---------- 前端图片压缩（长边 ≤ 2048，输出 JPEG） ---------- */
@@ -184,9 +200,7 @@
     if (!file || state.uploading) return;
 
     state.uploading = true;
-    state.sessionId = null;
-    state.photoCheck = null;
-    try { sessionStorage.removeItem("fitmirror_session"); } catch (e) { /* ignore */ }
+    clearSession();
 
     $("photoIdle").classList.add("hidden");
     $("photoActions").classList.add("hidden");
@@ -247,7 +261,7 @@
       var b = Number($("inputCustomBudget").value);
       budgetOk = Number.isFinite(b) && b >= 50 && b <= 100000;
     }
-    $("btnSubmitProfile").disabled = !(hOk && wOk && !!state.occasion && budgetOk);
+    $("btnSubmitProfile").disabled = !(hOk && wOk && !!state.occasion && budgetOk) || state.requesting;
   }
 
   function bindSingleChoice(containerId, onSelect) {
@@ -290,7 +304,7 @@
     $(id).addEventListener("input", updateProfileUI);
   });
 
-  /* ---------- 提交（M2 接入推荐接口，当前先展示已填信息） ---------- */
+  /* ---------- 推荐请求与结果渲染 ---------- */
   function buildPayload() {
     var budget = null;
     if (state.budget !== "不限") {
@@ -307,39 +321,205 @@
     };
   }
 
-  function renderPendingSummary(payload) {
-    var box = $("pendingSummary");
+  function setRequesting(flag) {
+    state.requesting = flag;
+    $("btnMoreOutfits").disabled = flag;
+    $("btnMoreOutfits").textContent = flag ? "换一批中…" : "换一批";
+    $("btnRetryRecommend").disabled = flag;
+    updateProfileUI();
+  }
+
+  function renderResultProfile(data) {
+    var box = $("resultProfile");
     box.replaceChildren();
-    var rows = [
-      ["身高体重", payload.height_cm + " cm / " + payload.weight_kg + " kg"],
-      ["场合", payload.occasion],
-      ["风格偏好", payload.style_preference.length ? payload.style_preference.join("、") : "不限"],
-      ["每套预算", payload.budget ? (payload.budget + " 元内") : "不限"],
-      ["全身照", state.sessionId ? "已上传并通过检查" : "未上传"]
-    ];
-    if (payload.notes) rows.push(["备注", payload.notes]);
-    rows.forEach(function (row) {
-      var div = makeEl("div", "", "pending-row");
-      div.appendChild(makeEl("span", row[0], "pending-k"));
-      div.appendChild(makeEl("span", row[1], "pending-v"));
-      box.appendChild(div);
+    box.appendChild(makeEl("div", data.profile.summary, "profile-summary"));
+    var sa = data.size_advice || {};
+    var sizeText = "建议尺码：上装 " + (sa.top_size || "—") + " · 下装 " + (sa.bottom_size || "—");
+    box.appendChild(makeEl("div", sizeText, "size-advice"));
+    (sa.notes || []).forEach(function (note) {
+      box.appendChild(makeEl("div", note, "size-note"));
     });
+    if (!state.sessionId) {
+      box.appendChild(makeEl("div", "未上传全身照：本次推荐仅依据身高体重；生成上身效果图前需要先补一张全身照。", "size-note"));
+    }
+  }
+
+  function buildItemRow(item) {
+    var row = makeEl("div", "", "outfit-item");
+    var thumb;
+    if (item.image_url) {
+      thumb = document.createElement("img");
+      thumb.className = "item-thumb";
+      thumb.alt = item.name;
+      thumb.loading = "lazy";
+      thumb.src = item.image_url;
+      thumb.addEventListener("error", function () {
+        var placeholder = makeEl("div", "无图", "item-thumb item-thumb-empty");
+        if (thumb.parentNode) thumb.parentNode.replaceChild(placeholder, thumb);
+      });
+    } else {
+      thumb = makeEl("div", "无图", "item-thumb item-thumb-empty");
+    }
+    row.appendChild(thumb);
+
+    var info = makeEl("div", "", "item-info");
+    info.appendChild(makeEl("span", item.name, "item-name"));
+    var roleLabel = ROLE_LABELS[item.role] || item.role;
+    info.appendChild(makeEl("span", roleLabel + " · " + item.color + " · " + item.recommended_size + " 码", "item-meta"));
+    if (item.reason) info.appendChild(makeEl("div", item.reason, "item-reason"));
+    row.appendChild(info);
+
+    row.appendChild(makeEl("div", fmtPrice(item.price), "item-price"));
+    return row;
+  }
+
+  function handleTryon(outfit) {
+    if (!outfit.tryon_supported) return;
+    if (!state.sessionId) {
+      showToast("生成上身效果需要先上传一张全身照");
+      showScreen("photo");
+      return;
+    }
+    showToast("AI 试衣功能将在下一阶段（M3）接入，敬请期待");
+  }
+
+  function buildOutfitCard(outfit) {
+    var card = makeEl("article", "", "outfit-card");
+
+    var head = makeEl("div", "", "outfit-head");
+    head.appendChild(makeEl("span", outfit.style, "outfit-style"));
+    head.appendChild(makeEl("h3", outfit.name, "outfit-name"));
+    card.appendChild(head);
+
+    var itemsBox = makeEl("div", "", "outfit-items");
+    outfit.items.forEach(function (item) { itemsBox.appendChild(buildItemRow(item)); });
+    card.appendChild(itemsBox);
+
+    var total = makeEl("div", "", "outfit-total");
+    total.appendChild(makeEl("span", "整套合计"));
+    total.appendChild(makeEl("b", fmtPrice(outfit.price_total)));
+    card.appendChild(total);
+
+    if (outfit.reason) {
+      var reasonBox = makeEl("div", "", "outfit-reason");
+      reasonBox.appendChild(makeEl("span", "推荐理由", "outfit-reason-label"));
+      reasonBox.appendChild(document.createTextNode(outfit.reason));
+      card.appendChild(reasonBox);
+    }
+
+    if (outfit.tips && outfit.tips.length) {
+      var tips = makeEl("ul", "", "outfit-tips");
+      outfit.tips.forEach(function (tip) { tips.appendChild(makeEl("li", tip)); });
+      card.appendChild(tips);
+    }
+
+    var foot = makeEl("div", "", "outfit-foot");
+    var btn = makeEl("button", outfit.tryon_supported ? "生成上身效果" : "暂不支持 AI 试穿", "btn primary");
+    btn.type = "button";
+    btn.disabled = !outfit.tryon_supported;
+    btn.addEventListener("click", function () { handleTryon(outfit); });
+    foot.appendChild(btn);
+    if (!outfit.tryon_supported && outfit.tryon_unsupported_reason) {
+      foot.appendChild(makeEl("div", outfit.tryon_unsupported_reason, "tryon-reason"));
+    } else if (!state.sessionId) {
+      foot.appendChild(makeEl("div", "未上传全身照：点击后会先去上传一张全身照", "tryon-reason"));
+    }
+    card.appendChild(foot);
+    return card;
+  }
+
+  function renderRecommendations(data) {
+    renderResultProfile(data);
+    var list = $("resultOutfits");
+    list.replaceChildren();
+    (data.outfits || []).forEach(function (outfit) { list.appendChild(buildOutfitCard(outfit)); });
+  }
+
+  async function requestRecommendations(excludeOutfitIds, allowSessionRetry) {
+    if (state.requesting) return;
+    var payload = state.lastPayload || buildPayload();
+    state.lastPayload = payload;
+    var body = {
+      session_id: payload.session_id,
+      height_cm: payload.height_cm,
+      weight_kg: payload.weight_kg,
+      occasion: payload.occasion,
+      style_preference: payload.style_preference,
+      budget: payload.budget,
+      notes: payload.notes,
+      exclude_outfit_ids: excludeOutfitIds || []
+    };
+
+    setRequesting(true);
+    showScreen("result");
+    $("resultLoading").classList.remove("hidden");
+    $("resultError").classList.add("hidden");
+    $("resultBody").classList.add("hidden");
+
+    var retryWithoutSession = false;
+    try {
+      var data = await api("/api/recommendations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      state.recommendations = data;
+      state.lastExclude = excludeOutfitIds || [];
+      renderRecommendations(data);
+      $("resultBody").classList.remove("hidden");
+    } catch (err) {
+      if (err.code === "SESSION_NOT_FOUND" && body.session_id && allowSessionRetry !== false) {
+        // 服务重启或会话过期导致本地照片会话失效：清掉会话，自动按「未上传照片」重试一次
+        clearSession();
+        state.lastPayload.session_id = null;
+        showToast("全身照会话已过期，已按「未上传照片」为你重新推荐");
+        retryWithoutSession = true;
+      } else {
+        $("resultErrorMsg").textContent = err.message || "请稍后重试";
+        $("resultError").classList.remove("hidden");
+      }
+    } finally {
+      $("resultLoading").classList.add("hidden");
+      setRequesting(false);
+    }
+    if (retryWithoutSession) {
+      await requestRecommendations(excludeOutfitIds, false);
+    }
   }
 
   $("btnSubmitProfile").addEventListener("click", function () {
     var payload = buildPayload();
+    state.lastPayload = payload;
     try { sessionStorage.setItem("fitmirror_payload", JSON.stringify(payload)); } catch (e) { /* ignore */ }
-    renderPendingSummary(payload);
-    showScreen("pending");
+    requestRecommendations([]);
   });
 
-  $("btnBackProfile").addEventListener("click", function () { showScreen("profile"); });
+  $("btnRetryRecommend").addEventListener("click", function () {
+    requestRecommendations(state.lastExclude || []);
+  });
+
+  $("btnErrorBack").addEventListener("click", function () { showScreen("profile"); });
+  $("btnEditProfile").addEventListener("click", function () { showScreen("profile"); });
+
+  $("btnMoreOutfits").addEventListener("click", function () {
+    var current = state.recommendations;
+    if (!current || state.requesting) return;
+    var exclude = current.outfits.map(function (outfit) {
+      return outfit.items.map(function (item) { return item.product_id; }).sort().join("+");
+    });
+    requestRecommendations(exclude);
+  });
 
   /* ---------- 初始化 ---------- */
   (function init() {
     try {
       var saved = JSON.parse(sessionStorage.getItem("fitmirror_session") || "null");
-      if (saved && saved.session_id) state.sessionId = saved.session_id;
+      var notExpired = saved && (!saved.expires_at || new Date(saved.expires_at) > new Date());
+      if (notExpired && saved.session_id) {
+        state.sessionId = saved.session_id;
+      } else if (saved) {
+        sessionStorage.removeItem("fitmirror_session");
+      }
     } catch (e) { /* ignore */ }
     showScreen("welcome");
     updateProfileUI();

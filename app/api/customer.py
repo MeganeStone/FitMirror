@@ -9,9 +9,10 @@ from fastapi.responses import FileResponse
 from PIL import Image, ImageOps
 
 from app.config import Settings
+from app.db import db_session
 from app.errors import api_error
-from app.schemas import PhotoUploadResponse
-from app.services import photo_check
+from app.schemas import PhotoUploadResponse, RecommendationRequest, RecommendationResponse
+from app.services import agent, photo_check
 from app.services.sessions import SessionStore
 
 router = APIRouter(prefix="/api", tags=["customer"])
@@ -108,6 +109,41 @@ def upload_photo(request: Request, file: UploadFile = File(...)) -> dict:
         "expires_at": session.expires_at.isoformat(timespec="seconds"),
         "photo_check": session.photo_check,
     }
+
+
+@router.post("/recommendations", response_model=RecommendationResponse)
+def create_recommendation(request: Request, payload: RecommendationRequest) -> dict:
+    """生成 2~3 套搭配推荐（候选筛选 → LLM → 校验重试 → 规则降级）。"""
+    settings = _settings(request)
+    sessions: SessionStore = request.app.state.sessions
+    session = None
+    if payload.session_id:
+        session = sessions.get(payload.session_id)
+        if session is None:
+            raise api_error(400, "SESSION_NOT_FOUND", "会话不存在或已过期，请重新开始")
+
+    styles = [s.strip() for s in payload.style_preference if s.strip()][:5]
+    with db_session(settings) as conn:
+        try:
+            result = agent.recommend(
+                settings,
+                conn,
+                height_cm=payload.height_cm,
+                weight_kg=payload.weight_kg,
+                occasion=payload.occasion,
+                style_preference=styles,
+                budget=payload.budget,
+                notes=payload.notes.strip(),
+                photo_check=session.photo_check if session else None,
+                exclude_outfit_ids=payload.exclude_outfit_ids,
+            )
+        except agent.NoCandidateProductsError as exc:
+            raise api_error(422, "NO_CANDIDATE_PRODUCTS", str(exc)) from exc
+
+    if session is not None:
+        session.recommendation = result
+        session.outfits = {outfit["outfit_id"]: outfit for outfit in result["outfits"]}
+    return result
 
 
 @router.get("/sessions/{session_id}/photo")

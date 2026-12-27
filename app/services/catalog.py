@@ -406,6 +406,7 @@ def list_products(
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 IMAGE_TYPE_DISPLAY = "display"
 IMAGE_TYPE_TRYON = "tryon"
+MIN_SEASONAL_CANDIDATES = 6  # 当季候选少于该数量时放开为全季节
 
 
 def save_product_image(
@@ -479,6 +480,108 @@ def save_product_image(
 
     updated = conn.execute("SELECT * FROM products WHERE product_id = ?", (product_id,)).fetchone()
     return _serialize_product(settings, conn, updated)
+
+
+def get_candidate_products(
+    settings: Settings,
+    conn: sqlite3.Connection,
+    *,
+    season: str | None = None,
+    style_preference: list[str] | None = None,
+    budget: float | None = None,
+    limit: int = 40,
+) -> list[dict[str, Any]]:
+    """筛选推荐候选商品：在售、有库存（某个尺码 > 0）、预算内。
+
+    季节软优先：优先取当季（季节包含当季或「四季」）商品；若当季候选不足 6 件、缺少上装/下装，
+    或当季候选在预算内凑不出「上装 + 下装」组合，则放开为全季节（仍按当季优先排序）。
+    返回按「当季 > 风格匹配 > 可试衣 > 价格」排序的前 limit 件。
+    """
+    rows = conn.execute("SELECT * FROM products WHERE status = '在售' ORDER BY product_id").fetchall()
+    pref = set(style_preference or [])
+    items: list[dict[str, Any]] = []
+
+    for row in rows:
+        size_rows = conn.execute(
+            "SELECT size, stock FROM product_sizes WHERE product_id = ?", (row["product_id"],)
+        ).fetchall()
+        in_stock = [
+            r["size"]
+            for r in sorted(size_rows, key=lambda r: (SIZE_ORDER.get(r["size"], 99), r["size"]))
+            if r["stock"] > 0
+        ]
+        if not in_stock:
+            continue
+        price = row["price"]
+        if budget is not None and price > budget + 0.001:
+            continue
+
+        image_display = row["image_display"] or ""
+        image_tryon = row["image_tryon"] or ""
+        display_ok = bool(image_display) and (
+            settings.products_display_dir / image_display
+        ).is_file()
+        tryon_ok = bool(image_tryon) and (settings.products_tryon_dir / image_tryon).is_file()
+        if display_ok:
+            image_url: str | None = f"/files/products/display/{image_display}"
+        elif tryon_ok:
+            image_url = f"/files/products/tryon/{image_tryon}"
+        else:
+            image_url = None
+
+        items.append(
+            {
+                "product_id": row["product_id"],
+                "name": row["name"],
+                "category": row["category"],
+                "subcategory": row["subcategory"] or "",
+                "color": row["color"] or "",
+                "material": row["material"] or "",
+                "fit": row["fit"] or "合身",
+                "season": row["season"] or "四季",
+                "style_tags": [t for t in (row["style_tags"] or "").split(",") if t],
+                "sizes_in_stock": in_stock,
+                "price": price,
+                "description": row["description"] or "",
+                "tryon_ready": tryon_ok,
+                "image_url": image_url,
+            }
+        )
+
+    if not items:
+        return []
+
+    def season_hit(item: dict[str, Any]) -> int:
+        if not season:
+            return 0
+        return 1 if (item["season"] == "四季" or season in item["season"]) else 0
+
+    def has_affordable_pair(subset: list[dict[str, Any]]) -> bool:
+        top_prices = [p["price"] for p in subset if p["category"] == "上装"]
+        bottom_prices = [p["price"] for p in subset if p["category"] == "下装"]
+        if not top_prices or not bottom_prices:
+            return False
+        if budget is None:
+            return True
+        return min(top_prices) + min(bottom_prices) <= budget + 0.001
+
+    if season:
+        seasonal = [p for p in items if season_hit(p)]
+        if len(seasonal) >= MIN_SEASONAL_CANDIDATES and has_affordable_pair(seasonal):
+            items = seasonal
+
+    def sort_key(item: dict[str, Any]) -> tuple:
+        style_hits = sum(1 for tag in item["style_tags"] if tag in pref)
+        return (
+            -season_hit(item),
+            -style_hits,
+            0 if item["tryon_ready"] else 1,
+            item["price"],
+            item["product_id"],
+        )
+
+    items.sort(key=sort_key)
+    return items[:limit]
 
 
 def get_summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
