@@ -3,10 +3,13 @@
 用法（项目根目录）：
     .venv\\Scripts\\python.exe scripts\\seed_mock_data.py
 
+商品图优先级：若 data/mock/gen/ 下放了生成好的真实感商品图（如 KN002.jpg、
+KN001_tryon.jpg），优先使用并转成 JPEG（长边 ≤ 2048）；否则回退到 Pillow 绘制的占位平铺图。
+
 产物（全部在 data/，不进 Git）：
     data/mock/products_mock.csv
-    data/products/display/<编号>_display.png
-    data/products/tryon/<编号>_tryon.png
+    data/products/display/<编号>_display.jpg|png
+    data/products/tryon/<编号>_tryon.jpg|png
 """
 
 from __future__ import annotations
@@ -44,6 +47,8 @@ COLOR_HEX = {
     "棕色": "#7a5338",
     "驼色": "#b78a5c",
     "深蓝": "#27395a",
+    "米白": "#ece6da",
+    "焦糖": "#a8672f",
 }
 
 W, H = 600, 800
@@ -69,14 +74,24 @@ PRODUCTS: list[dict[str, Any]] = [
     P("TS001", "纯棉圆领T恤", "上装", "T恤", "白", "精梳纯棉", "合身", "夏季", "休闲|简约", "M:3|L:4|XL:2", 129, "230g 精梳棉，亲肤透气，基础百搭"),
     P("TS002", "重磅落肩T恤", "上装", "T恤", "黑", "重磅棉", "宽松", "夏季", "街头|休闲", "L:2|XL:3|XXL:1", 159, "落肩廓形，单穿有型"),
     P("SH001", "牛津纺长袖衬衫", "上装", "衬衫", "浅蓝", "纯棉牛津纺", "合身", "春秋", "通勤|简约", "M:2|L:3|XL:1", 219, "细腻牛津纺，挺括不易皱，通勤百搭"),
-    P("SH002", "格纹法兰绒衬衫", "上装", "衬衫", "棕色", "法兰绒", "宽松", "秋冬", "复古|休闲", "L:2|XL:2", 259, "复古格纹，磨毛保暖", tryon=False),
-    P("KN001", "半高领针织衫", "上装", "针织衫", "深灰", "羊毛混纺", "合身", "秋冬", "通勤|简约", "M:1|L:2|XL:2", 329, "半高领设计，修饰颈部线条", tryon=False),
+    P("SH002", "格纹法兰绒衬衫", "上装", "衬衫", "棕色", "法兰绒", "宽松", "秋冬", "复古|休闲", "L:2|XL:2", 259, "复古格纹，磨毛保暖"),
+    P("KN001", "半高领针织衫", "上装", "针织衫", "深灰", "羊毛混纺", "合身", "秋冬", "通勤|简约", "M:1|L:2|XL:2", 329, "半高领设计，修饰颈部线条"),
     P("HD001", "连帽抽绳卫衣", "上装", "卫衣", "燕麦色", "棉涤混纺", "宽松", "春秋", "休闲|运动", "L:3|XL:2", 199, "内里毛圈，柔软有型"),
     P("JK001", "多袋工装夹克", "外套", "夹克", "军绿", "斜纹棉", "宽松", "春秋", "街头|休闲", "L:1|XL:2", 399, "立体多袋，硬挺有型"),
     P("JK002", "飞行员夹克", "外套", "夹克", "藏青", "涤纶面料", "合身", "秋冬", "街头|复古", "M:1|L:2|XL:1", 459, "短款版型，拉长腿部比例"),
     P("BL001", "休闲西装外套", "外套", "西装", "深灰", "羊毛混纺", "修身", "秋冬", "商务|通勤", "L:1|XL:1", 699, "无结构便西，通勤约会两相宜", tryon=False),
     P("CO001", "双面呢短大衣", "外套", "大衣", "驼色", "羊毛双面呢", "宽松", "冬季", "通勤|商务", "L:1|XL:1", 899, "经典驼色，挺括保暖", tryon=False),
     P("SW001", "圆领针织开衫", "上装", "针织衫", "藏青", "棉线混纺", "宽松", "春秋", "休闲|复古", "L:2|XL:1", 289, "开襟设计，可叠穿可单穿"),
+    # ---- 冬季新品（真实感生成图放在 data/mock/gen/）----
+    P("KN002", "麻花粗针毛衣", "上装", "针织衫", "驼色", "羊毛混纺", "宽松", "秋冬", "通勤|复古", "M:1|L:2|XL:2", 399, "粗针麻花纹路，厚实保暖"),
+    P("KN003", "半高领羊绒混纺毛衣", "上装", "针织衫", "燕麦色", "羊绒混纺", "合身", "冬季", "简约|通勤", "M:1|L:2|XL:1", 459, "半高领罗纹收口，亲肤保暖"),
+    P("SW002", "麻花针织开衫", "上装", "针织衫", "深灰", "羊毛混纺", "宽松", "秋冬", "休闲|复古", "L:2|XL:1", 339, "复古麻花纹，可单穿可叠穿"),
+    P("HD002", "加绒连帽卫衣", "上装", "卫衣", "深灰", "加绒棉涤", "宽松", "冬季", "休闲|运动", "L:2|XL:2", 269, "内里加绒锁温，冬季休闲首选"),
+    P("SH003", "灯芯绒长袖衬衫", "上装", "衬衫", "焦糖", "灯芯绒", "宽松", "秋冬", "复古|休闲", "L:2|XL:2", 239, "灯芯绒肌理，秋冬叠穿"),
+    P("TS003", "长袖纯棉打底T恤", "上装", "T恤", "黑", "精梳纯棉", "合身", "秋冬", "简约|通勤", "M:2|L:2|XL:2", 149, "长袖打底，柔软亲肤"),
+    P("JK003", "羊羔绒翻领夹克", "外套", "夹克", "米白", "羊羔绒", "宽松", "冬季", "休闲|街头", "L:1|XL:2", 529, "羊羔绒内里，温暖有型", tryon=False),
+    P("CO002", "双排扣羊毛大衣", "外套", "大衣", "深灰", "羊毛混纺", "合身", "冬季", "商务|通勤", "L:1|XL:1", 799, "双排扣设计，挺括保暖", tryon=False),
+    P("CO003", "轻薄羽绒服", "外套", "羽绒服", "黑", "90 白鸭绒", "合身", "冬季", "通勤|休闲", "L:1|XL:2", 659, "轻盈保暖不臃肿", tryon=False),
     # 下装
     P("PT001", "修身通勤休闲裤", "下装", "休闲裤", "黑", "棉氨混纺", "修身", "四季", "通勤|商务", "M:2|L:2|XL:2", 259, "弹力面料，修身不紧绷"),
     P("PT002", "抽绳束脚裤", "下装", "休闲裤", "深灰", "涤棉混纺", "宽松", "春秋", "休闲|运动", "L:2|XL:2", 189, "松紧腰头，活动自如"),
@@ -86,9 +101,15 @@ PRODUCTS: list[dict[str, Any]] = [
     P("JN002", "宽松水洗牛仔裤", "下装", "牛仔裤", "浅蓝", "丹宁布", "宽松", "春秋", "街头|复古", "L:2|XL:2", 319, "复古水洗，宽松落感"),
     P("PT005", "多袋工装裤", "下装", "休闲裤", "军绿", "斜纹棉", "宽松", "春秋", "街头|休闲", "L:1|XL:2", 279, "多袋设计，工装风必备"),
     P("ST001", "纯棉五分短裤", "下装", "短裤", "卡其", "纯棉斜纹", "宽松", "夏季", "休闲", "L:2|XL:2", 149, "及膝五分长度，清爽透气", tryon=False),
-    # 鞋 / 配饰（暂无图，用来演示「无展示图」状态）
+    P("PT006", "加绒直筒休闲裤", "下装", "休闲裤", "黑", "加绒棉氨混纺", "直筒", "冬季", "通勤|休闲", "L:2|XL:2", 299, "加绒保暖，直筒显瘦"),
+    P("PT007", "灯芯绒直筒裤", "下装", "休闲裤", "棕色", "灯芯绒", "直筒", "秋冬", "复古|休闲", "L:2|XL:2", 279, "灯芯绒面料，复古有质感"),
+    P("JN003", "加绒直筒牛仔裤", "下装", "牛仔裤", "深蓝", "加绒丹宁", "直筒", "冬季", "休闲|复古", "L:2|XL:2", 329, "内里加绒，寒冬不臃肿"),
+    P("PT008", "毛呢阔腿西裤", "下装", "西裤", "深灰", "毛呢混纺", "阔腿", "秋冬", "通勤|商务", "L:1|XL:2", 359, "毛呢垂顺，通勤保暖"),
+    # 鞋 / 配饰
     P("FS001", "经典小白鞋", "鞋", "板鞋", "白", "头层牛皮", "合身", "四季", "休闲|简约", "40:1|41:2|42:1", 399, "百搭小白鞋，软底舒适", display=False, tryon=False),
     P("AC001", "针扣真皮皮带", "配饰", "皮带", "棕色", "头层牛皮", "合身", "四季", "商务|通勤", "均码:3", 129, "头层牛皮，经典针扣", display=False, tryon=False),
+    P("FS002", "加绒切尔西靴", "鞋", "靴子", "黑", "头层牛皮", "合身", "冬季", "休闲|通勤", "40:1|41:2|42:2", 469, "加绒内里，防滑耐磨", tryon=False),
+    P("AC002", "格纹羊毛围巾", "配饰", "围巾", "灰", "羊毛", "合身", "冬季", "休闲|简约", "均码:3", 159, "经典格纹，冬日点缀", tryon=False),
 ]
 
 
@@ -206,13 +227,40 @@ def render_image(product: dict[str, Any]) -> Image.Image | None:
     return None
 
 
-def _to_csv_row(product: dict[str, Any]) -> list[Any]:
+GEN_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
+
+
+def _generated_source(settings, pid: str, kind: str) -> Path | None:
+    """在 data/mock/gen/ 下查找生成好的商品图；找不到返回 None（回退 Pillow 占位图）。"""
+    gen_dir = settings.data_dir / "mock" / "gen"
+    if kind == "display":
+        stems = [f"{pid}_display", pid, f"{pid}_tryon"]
+    else:
+        stems = [f"{pid}_tryon", pid, f"{pid}_display"]
+    for stem in stems:
+        for ext in GEN_EXTENSIONS:
+            path = gen_dir / (stem + ext)
+            if path.is_file():
+                return path
+    return None
+
+
+def _save_generated_jpeg(source: Path, target: Path) -> None:
+    """把生成图统一转为 JPEG（长边 ≤ 2048，满足试衣接口 256–2049px、≤10MB 的要求）。"""
+    with Image.open(source) as img:
+        image = img.convert("RGB")
+    if max(image.size) > 2048:
+        image.thumbnail((2048, 2048), Image.LANCZOS)
+    image.save(target, format="JPEG", quality=90, optimize=True)
+
+
+def _to_csv_row(product: dict[str, Any], names: dict[str, str]) -> list[Any]:
     return [
         product["id"], product["name"], product["cat"], product["sub"], product["color"],
         product["material"], product["fit"], product["season"], product["tags"], product["stock"],
         product["price"], product["desc"],
-        f"{product['id']}_display.png" if product["display"] else "",
-        f"{product['id']}_tryon.png" if product["tryon"] else "",
+        names.get("display", ""),
+        names.get("tryon", ""),
         "在售",
     ]
 
@@ -226,21 +274,34 @@ def main() -> None:
     csv_path = mock_dir / "products_mock.csv"
 
     images_written = 0
+    image_names: dict[str, dict[str, str]] = {}
     for product in PRODUCTS:
-        img = render_image(product)
-        if img is None:
-            continue
-        if product["display"]:
-            img.save(settings.products_display_dir / f"{product['id']}_display.png")
+        pid = product["id"]
+        names = {"display": "", "tryon": ""}
+        for kind, enabled, target_dir in (
+            ("display", product["display"], settings.products_display_dir),
+            ("tryon", product["tryon"], settings.products_tryon_dir),
+        ):
+            if not enabled:
+                continue
+            gen = _generated_source(settings, pid, kind)
+            if gen is not None:
+                filename = f"{pid}_{kind}.jpg"
+                _save_generated_jpeg(gen, target_dir / filename)
+            else:
+                img = render_image(product)
+                if img is None:
+                    continue
+                filename = f"{pid}_{kind}.png"
+                img.save(target_dir / filename)
+            names[kind] = filename
             images_written += 1
-        if product["tryon"]:
-            img.save(settings.products_tryon_dir / f"{product['id']}_tryon.png")
-            images_written += 1
+        image_names[pid] = names
 
     with csv_path.open("w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(CSV_HEADER)
-        writer.writerows(_to_csv_row(p) for p in PRODUCTS)
+        writer.writerows(_to_csv_row(p, image_names[p["id"]]) for p in PRODUCTS)
 
     with db_session(settings) as conn:
         result = catalog.import_products(settings, conn, csv_path.name, csv_path.read_bytes())
