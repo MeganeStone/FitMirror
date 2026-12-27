@@ -97,17 +97,24 @@ def test_aidge_provider_multigarment_request_and_download(settings):
     submit = calls[0]
     assert submit.method == "POST"
     assert submit.url.host == "aidge.example"
-    assert submit.url.params["Action"] == "AiTryOn"
-    assert submit.url.params["Version"] == "2026-04-28"
+    assert submit.url.path == "/"
     assert submit.headers["authorization"] == "Bearer sk-aidge-test"
-    payload = json.loads(submit.content)
-    assert payload["ModelImageUrl"] == "https://oss.test/person.jpg"
-    assert payload["ClothImageUrl"] == "https://oss.test/top.jpg,https://oss.test/bottom.jpg"
-    assert payload["ClothType"] == "tops,bottoms"
-    assert payload["TryonType"] == "multitryon"
-    assert payload["Resolution"] == "1K"
-    assert payload["Mode"] == "plus"
-    assert payload["Quality"] == "high"
+    assert submit.headers["x-acs-action"] == "AiTryOn"
+    assert submit.headers["x-acs-version"] == "2026-04-28"
+    assert submit.headers["x-acs-date"].endswith("Z")
+    assert submit.headers["x-acs-signature-nonce"]
+    assert submit.headers["x-acs-content-sha256"] == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    assert submit.headers["accept"] == "application/json"
+    assert submit.content == b""  # 业务参数在查询串里，无请求体
+    params = submit.url.params
+    assert params["Format"] == "JSON"
+    assert params["ModelImageUrl"] == "https://oss.test/person.jpg"
+    assert params["ClothImageUrl"] == "https://oss.test/top.jpg,https://oss.test/bottom.jpg"
+    assert params["ClothType"] == "tops,bottoms"
+    assert params["TryonType"] == "multitryon"
+    assert params["Resolution"] == "1K"
+    assert params["Mode"] == "plus"
+    assert params["Quality"] == "high"
     assert str(calls[1].url) == "https://img.example/result.jpg"
 
 
@@ -116,7 +123,7 @@ def test_aidge_provider_single_garment_uses_singletryon(settings):
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "POST":
-            captured.update(json.loads(request.content))
+            captured.update(dict(request.url.params))
             return httpx.Response(
                 200, json={"Success": True, "Data": {"ImageUrl": "https://img.example/r.jpg"}}
             )
