@@ -2,7 +2,7 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
-  var SCREENS = ["welcome", "photo", "profile", "result"];
+  var SCREENS = ["welcome", "photo", "profile", "result", "tryon"];
   var ROLE_LABELS = { top: "上装", bottom: "下装", outer: "外套", shoes: "鞋", accessory: "配饰" };
 
   var state = {
@@ -14,7 +14,12 @@
     uploading: false,
     requesting: false,
     lastPayload: null,
-    recommendations: null
+    recommendations: null,
+    tryonOutfit: null,
+    tryonTaskId: null,
+    tryonPollTimer: null,
+    tryonBusy: false,
+    tryonSessionExpired: false
   };
 
   function makeEl(tag, text, className) {
@@ -32,6 +37,7 @@
 
   /* ---------- 屏幕切换与步骤条 ---------- */
   function showScreen(name) {
+    if (name !== "tryon") stopTryonPoll();
     SCREENS.forEach(function (s) {
       $("screen-" + s).classList.toggle("hidden", s !== name);
     });
@@ -41,7 +47,7 @@
   }
 
   function updateSteps(screen) {
-    var map = { welcome: 0, photo: 1, profile: 2, result: 3 };
+    var map = { welcome: 0, photo: 1, profile: 2, result: 3, tryon: 4 };
     var current = map[screen] || 0;
     var steps = $("steps");
     steps.classList.toggle("hidden", current === 0);
@@ -373,15 +379,134 @@
     return row;
   }
 
-  function handleTryon(outfit) {
-    if (!outfit.tryon_supported) return;
+  /* ---------- AI 试穿 ---------- */
+  function stopTryonPoll() {
+    if (state.tryonPollTimer) {
+      clearTimeout(state.tryonPollTimer);
+      state.tryonPollTimer = null;
+    }
+    state.tryonTaskId = null;
+  }
+
+  function showTryonLoading(text) {
+    $("tryonError").classList.add("hidden");
+    $("tryonResult").classList.add("hidden");
+    $("tryonLoading").classList.remove("hidden");
+    $("tryonStage").textContent = text || "AI 正在为你换上这套搭配…";
+  }
+
+  function showTryonError(message, sessionExpired) {
+    stopTryonPoll();
+    state.tryonSessionExpired = !!sessionExpired;
+    $("tryonLoading").classList.add("hidden");
+    $("tryonResult").classList.add("hidden");
+    $("tryonError").classList.remove("hidden");
+    $("tryonErrorMsg").textContent = message || "AI 试衣生成失败，请稍后重试";
+    $("btnTryonRetry").textContent = sessionExpired ? "重新上传全身照" : "重新生成";
+    window.scrollTo(0, 0);
+  }
+
+  function renderTryonOutfitInfo(outfit) {
+    var box = $("tryonResultOutfit");
+    box.replaceChildren();
+    box.appendChild(makeEl("div", outfit.name, "tryon-outfit-name"));
+    var parts = outfit.items.map(function (item) {
+      var roleLabel = ROLE_LABELS[item.role] || item.role;
+      return item.name + "（" + roleLabel + " · " + item.recommended_size + " 码）";
+    });
+    box.appendChild(makeEl("div", parts.join(" + "), "tryon-outfit-items"));
+    box.appendChild(makeEl("div", "整套 " + fmtPrice(outfit.price_total), "tryon-outfit-total"));
+  }
+
+  function showTryonResult(resultUrl, outfit) {
+    stopTryonPoll();
+    $("tryonLoading").classList.add("hidden");
+    $("tryonError").classList.add("hidden");
+    $("tryonResult").classList.remove("hidden");
+    $("tryonResultImg").src = resultUrl;
+    var save = $("btnTryonSave");
+    save.href = resultUrl;
+    save.setAttribute("download", "fitmirror-tryon-" + outfit.outfit_id + ".jpg");
+    renderTryonOutfitInfo(outfit);
+    window.scrollTo(0, 0);
+  }
+
+  function pollTryonTask(taskId, outfit, failures) {
+    state.tryonPollTimer = setTimeout(async function () {
+      if (state.tryonTaskId !== taskId) return;
+      try {
+        var data = await api("/api/tryon/tasks/" + encodeURIComponent(taskId));
+        if (state.tryonTaskId !== taskId) return;
+        if (data.status === "succeeded" && data.result_url) {
+          showTryonResult(data.result_url, outfit);
+          return;
+        }
+        if (data.status === "failed") {
+          var message = (data.error && data.error.message) || "AI 试衣生成失败，请稍后重试";
+          var expired = !!(data.error && data.error.code === "SESSION_NOT_FOUND");
+          if (expired) clearSession();
+          showTryonError(message, expired);
+          return;
+        }
+        showTryonLoading(data.stage_text || "AI 正在为你换上这套搭配…");
+        pollTryonTask(taskId, outfit, 0);
+      } catch (err) {
+        if (failures >= 2) {
+          showTryonError("网络异常，请检查网络后重试", false);
+          return;
+        }
+        pollTryonTask(taskId, outfit, failures + 1);
+      }
+    }, 2000);
+  }
+
+  async function handleTryon(outfit) {
+    if (!outfit || !outfit.tryon_supported || state.tryonBusy) return;
     if (!state.sessionId) {
       showToast("生成上身效果需要先上传一张全身照");
       showScreen("photo");
       return;
     }
-    showToast("AI 试衣功能将在下一阶段（M3）接入，敬请期待");
+    state.tryonBusy = true;
+    state.tryonOutfit = outfit;
+    state.tryonSessionExpired = false;
+    stopTryonPoll();
+    showScreen("tryon");
+    showTryonLoading("正在提交试衣任务…");
+    try {
+      var data = await api("/api/tryon", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: state.sessionId, outfit_id: outfit.outfit_id })
+      });
+      state.tryonTaskId = data.task_id;
+      if (data.status === "succeeded" && data.result_url) {
+        showTryonResult(data.result_url, outfit);
+        return;
+      }
+      pollTryonTask(data.task_id, outfit, 0);
+    } catch (err) {
+      if (err.code === "SESSION_NOT_FOUND" || err.code === "SESSION_PHOTO_REQUIRED") {
+        clearSession();
+        showTryonError(err.message || "全身照会话已过期，请重新上传全身照后再试", true);
+      } else {
+        showTryonError(err.message || "提交试衣任务失败，请稍后重试", false);
+      }
+    } finally {
+      state.tryonBusy = false;
+    }
   }
+
+  $("btnTryonCancel").addEventListener("click", function () { showScreen("result"); });
+  $("btnTryonBackFromError").addEventListener("click", function () { showScreen("result"); });
+  $("btnTryonOther").addEventListener("click", function () { showScreen("result"); });
+  $("btnTryonRetry").addEventListener("click", function () {
+    if (state.tryonSessionExpired) {
+      showScreen("photo");
+      return;
+    }
+    handleTryon(state.tryonOutfit);
+  });
 
   function buildOutfitCard(outfit) {
     var card = makeEl("article", "", "outfit-card");

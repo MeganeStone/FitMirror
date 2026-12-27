@@ -4,16 +4,24 @@ from __future__ import annotations
 
 import io
 
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image, ImageOps
 
 from app.config import Settings
 from app.db import db_session
 from app.errors import api_error
-from app.schemas import PhotoUploadResponse, RecommendationRequest, RecommendationResponse
-from app.services import agent, photo_check
+from app.schemas import (
+    PhotoUploadResponse,
+    RecommendationRequest,
+    RecommendationResponse,
+    TryOnCreateRequest,
+    TryOnCreateResponse,
+    TryOnTaskResponse,
+)
+from app.services import agent, photo_check, tryon_service
 from app.services.sessions import SessionStore
+from app.services.storage import OssStorage
 
 router = APIRouter(prefix="/api", tags=["customer"])
 
@@ -144,6 +152,71 @@ def create_recommendation(request: Request, payload: RecommendationRequest) -> d
         session.recommendation = result
         session.outfits = {outfit["outfit_id"]: outfit for outfit in result["outfits"]}
     return result
+
+
+def _ensure_tryon_ready(settings: Settings) -> None:
+    """调用真实试衣服务前检查必需配置，缺失时给出明确错误。"""
+    provider_name = (settings.tryon_provider or "").strip().lower()
+    if provider_name == "mock":
+        return
+    if provider_name in {"aidge", "aidge_aitryon"}:
+        if not OssStorage(settings).configured:
+            raise api_error(
+                502, "STORAGE_ERROR", "OSS 未配置，无法调用真实试衣服务（请检查 .env 中 OSS_* 配置）"
+            )
+        if not settings.aidge_api_key:
+            raise api_error(502, "TRYON_PROVIDER_ERROR", "未配置 AIDGE_API_KEY，无法调用真实试衣服务")
+        return
+    raise api_error(502, "TRYON_PROVIDER_ERROR", f"不支持的 TRYON_PROVIDER：{settings.tryon_provider}")
+
+
+@router.post("/tryon", response_model=TryOnCreateResponse)
+def create_tryon(
+    request: Request,
+    payload: TryOnCreateRequest,
+    background_tasks: BackgroundTasks,
+    response: Response,
+) -> dict:
+    """提交流程试衣任务；同一会话同一套搭配已生成过则直接复用结果（不重复扣次数）。"""
+    settings = _settings(request)
+    sessions: SessionStore = request.app.state.sessions
+    session = sessions.get(payload.session_id)
+    if session is None:
+        raise api_error(400, "SESSION_NOT_FOUND", "会话不存在或已过期，请重新开始")
+    photo_usable = bool(
+        session.photo_path
+        and session.photo_path.is_file()
+        and (session.photo_check or {}).get("usable")
+    )
+    if not photo_usable:
+        raise api_error(400, "SESSION_PHOTO_REQUIRED", "请先上传一张可用的全身照")
+    outfit = session.outfits.get(payload.outfit_id)
+    if outfit is None:
+        raise api_error(404, "OUTFIT_NOT_FOUND", "搭配不存在或已过期，请重新生成推荐")
+
+    _ensure_tryon_ready(settings)
+    with db_session(settings) as conn:
+        try:
+            result = tryon_service.submit_or_reuse(settings, conn, session, outfit)
+        except tryon_service.TryOnUnsupportedError as exc:
+            raise api_error(422, "TRYON_UNSUPPORTED_PRODUCT", str(exc)) from exc
+        except tryon_service.DailyLimitError as exc:
+            raise api_error(429, "DAILY_LIMIT_REACHED", str(exc)) from exc
+
+    if result["new"]:
+        background_tasks.add_task(tryon_service.run_task, settings, result["task_id"])
+        response.status_code = 202
+    return result["response"]
+
+
+@router.get("/tryon/tasks/{task_id}", response_model=TryOnTaskResponse)
+def get_tryon_task(task_id: str, request: Request) -> dict:
+    settings = _settings(request)
+    with db_session(settings) as conn:
+        try:
+            return tryon_service.get_task(settings, conn, task_id)
+        except tryon_service.TaskNotFoundError as exc:
+            raise api_error(404, "TASK_NOT_FOUND", "试衣任务不存在") from exc
 
 
 @router.get("/sessions/{session_id}/photo")

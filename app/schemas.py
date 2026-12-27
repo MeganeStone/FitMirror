@@ -143,3 +143,27 @@ class RecommendationResponse(BaseModel):
     profile: RecommendationProfileSchema
     size_advice: SizeAdviceSchema
     outfits: list[OutfitSchema]
+
+
+class TryOnCreateRequest(BaseModel):
+    session_id: str
+    outfit_id: str
+
+
+class TryOnCreateResponse(BaseModel):
+    task_id: str
+    status: str
+    result_url: str | None = None
+
+
+class TryOnErrorSchema(BaseModel):
+    code: str
+    message: str
+
+
+class TryOnTaskResponse(BaseModel):
+    task_id: str
+    status: str
+    stage_text: str
+    result_url: str | None = None
+    error: TryOnErrorSchema | None = None

@@ -17,6 +17,7 @@ from app.api.admin import router as admin_router
 from app.api.customer import router as customer_router
 from app.config import Settings, get_settings
 from app.db import db_session, init_db
+from app.services.cleanup import cleanup_generated
 from app.services.sessions import SessionStore
 
 APP_VERSION = "0.1.0"
@@ -35,8 +36,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await asyncio.sleep(CLEANUP_INTERVAL_SECONDS)
             try:
                 sessions.purge_expired()
+                cleanup_generated(settings)
             except Exception:  # 清理失败只记录日志，不影响主服务
-                logger.exception("会话临时文件清理失败")
+                logger.exception("定期清理临时文件失败")
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):

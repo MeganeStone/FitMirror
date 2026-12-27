@@ -159,6 +159,40 @@
           </div>
         </div>
       </section>
+
+      <!-- 步骤 4：AI 试穿 -->
+      <section class="screen hidden" id="screen-tryon">
+        <div id="tryonLoading" class="loading-card hidden">
+          <div class="spinner"></div>
+          <div class="loading-title" id="tryonStage">正在提交试衣任务…</div>
+          <div class="loading-sub">AI 试穿通常需要 30~90 秒，请不要关闭页面</div>
+          <button class="btn ghost" id="btnTryonCancel" type="button" style="margin-top: 14px;">返回搭配列表</button>
+        </div>
+
+        <div id="tryonError" class="error-card hidden">
+          <div class="error-title">试衣生成失败</div>
+          <div class="error-msg" id="tryonErrorMsg"></div>
+          <button class="btn primary" id="btnTryonRetry" type="button">重新生成</button>
+          <button class="btn ghost" id="btnTryonBackFromError" type="button">返回搭配列表</button>
+        </div>
+
+        <div id="tryonResult" class="hidden">
+          <div class="screen-head">
+            <h2>上身效果</h2>
+            <p class="sub">效果图由 AI 生成，仅供参考，以实物为准。</p>
+          </div>
+          <div class="tryon-photo-wrap">
+            <img id="tryonResultImg" class="tryon-photo" alt="AI 试穿效果图">
+            <span class="ai-badge">AI 生成</span>
+          </div>
+          <div id="tryonResultOutfit" class="tryon-outfit-info"></div>
+          <div class="result-actions">
+            <a class="btn primary" id="btnTryonSave" href="#" download="fitmirror-tryon.jpg">保存图片</a>
+            <button class="btn ghost" id="btnTryonOther" type="button">试试另一套</button>
+          </div>
+          <p class="privacy-note">效果图为 AI 生成的预览参考，版型与面料手感请以店内实物为准</p>
+        </div>
+      </section>
     </main>
   </div>
   <script src="/static/app.js"></script>
