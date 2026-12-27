@@ -2,7 +2,7 @@
 
 男装店 AI 穿搭顾问与虚拟试穿工具：顾客用手机打开 H5，填写身高体重（可选上传全身照），Agent 结合店内真实服装数据推荐 2~3 套搭配，并可调用 AI 试衣模型把选定搭配「穿」到顾客身上生成效果图。
 
-> 当前状态：**开发中** — M0、M1、M2 已完成；**M3 代码与 Mock 离线联调已完成**（试衣 Provider 抽象、`/api/tryon`、任务轮询、H5 试穿与效果图页），待填入真实 OSS / Aidge 凭证后做真实出图验证。店铺私有数据仅保存在本地 `data/`，不纳入版本控制。
+> 当前状态：**开发中** — M0、M1、M2、M3 已完成（真实 Aidge 试衣出图验证通过：约 15~25 秒/张，0.4 元/张）；下一步 M4（打磨与上线自检）。店铺私有数据仅保存在本地 `data/`，不纳入版本控制。
 
 ## 文档索引
 
@@ -45,7 +45,7 @@ uv pip install -r requirements.txt --python .venv
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-`.env` 从 `.env.example` 复制后填写 `DASHSCOPE_API_KEY`（需华北2·北京地域）。M1 起照片预检会用到它；未配置时预检自动降级为「未检查」，不阻塞流程。
+`.env` 从 `.env.example` 复制后填写：`DASHSCOPE_API_KEY`（百炼，北京地域，用于推荐与照片预检）、`OSS_*`（临时签名图片链接）、`AIDGE_API_KEY`（Aidge AiTryOn 试衣）；`TRYON_PROVIDER=mock` 可离线联调试衣流程（不花钱）。未配置 `DASHSCOPE_API_KEY` 时照片预检自动降级为「未检查」，推荐走规则引擎降级。
 
 ## 目录
 
