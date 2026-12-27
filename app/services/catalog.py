@@ -493,8 +493,9 @@ def get_candidate_products(
 ) -> list[dict[str, Any]]:
     """筛选推荐候选商品：在售、有库存（某个尺码 > 0）、预算内。
 
-    季节软优先：优先取当季（季节包含当季或「四季」）商品；若当季候选不足 6 件、缺少上装/下装，
-    或当季候选在预算内凑不出「上装 + 下装」组合，则放开为全季节（仍按当季优先排序）。
+    季节软优先：优先取当季（季节包含当季或「四季」）商品；若当季候选不足 6 件、缺少上装/下装、
+    在预算内凑不出「上装 + 下装」组合，或当季没有「上装 + 下装」都有试衣规范图的组合，
+    则放开为全季节（仍按当季优先排序）。
     返回按「当季 > 风格匹配 > 可试衣 > 价格」排序的前 limit 件。
     """
     rows = conn.execute("SELECT * FROM products WHERE status = '在售' ORDER BY product_id").fetchall()
@@ -565,9 +566,18 @@ def get_candidate_products(
             return True
         return min(top_prices) + min(bottom_prices) <= budget + 0.001
 
+    def has_tryon_pair(subset: list[dict[str, Any]]) -> bool:
+        return any(
+            p["category"] == "上装" and p["tryon_ready"] for p in subset
+        ) and any(p["category"] == "下装" and p["tryon_ready"] for p in subset)
+
     if season:
         seasonal = [p for p in items if season_hit(p)]
-        if len(seasonal) >= MIN_SEASONAL_CANDIDATES and has_affordable_pair(seasonal):
+        if (
+            len(seasonal) >= MIN_SEASONAL_CANDIDATES
+            and has_affordable_pair(seasonal)
+            and has_tryon_pair(seasonal)
+        ):
             items = seasonal
 
     def sort_key(item: dict[str, Any]) -> tuple:

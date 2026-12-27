@@ -86,6 +86,35 @@ def llm_json(*outfits: dict) -> str:
     return json.dumps({"profile_summary": "175cm / 68kg · 标准 · 通勤", "outfits": list(outfits)}, ensure_ascii=False)
 
 
+def test_winter_season_expands_when_no_tryon_top(settings):
+    """当季候选充足但上装都没有试衣规范图时，放开为全季节，保证有可 AI 试衣的搭配。"""
+    init_db(settings)
+    for name in ("WB1_t.jpg", "WB2_t.jpg", "SB1_t.jpg", "ST1_t.jpg"):
+        (settings.products_tryon_dir / name).write_bytes(b"fake-tryon-image")
+    rows = [
+        "WT1,冬季衬衫A,上装,衬衫,白,纯棉,合身,冬季,通勤,L:2,200,保暖,WT1_d.jpg,,在售",
+        "WT2,冬季衬衫B,上装,衬衫,蓝,纯棉,合身,秋冬,通勤,L:2,200,保暖,WT2_d.jpg,,在售",
+        "WB1,冬季裤A,下装,休闲裤,黑,棉氨,直筒,冬季,通勤,L:2,200,百搭,WB1_d.jpg,WB1_t.jpg,在售",
+        "WB2,冬季裤B,下装,休闲裤,灰,棉氨,直筒,秋冬,通勤,L:2,200,百搭,WB2_d.jpg,WB2_t.jpg,在售",
+        "WS1,冬季靴子,鞋,靴子,棕,牛皮,合身,冬季,通勤,42:2,300,保暖,,,在售",
+        "WA1,羊毛围巾,配饰,围巾,灰,羊毛,合身,冬季,通勤,均码:2,100,保暖,,,在售",
+        "ST1,春秋衬衫,上装,衬衫,浅蓝,纯棉牛津纺,合身,春秋,通勤,M:2|L:2,219,通勤百搭,ST1_d.jpg,ST1_t.jpg,在售",
+        "SB1,四季休闲裤,下装,休闲裤,卡其,棉氨,直筒,四季,通勤,L:2,239,百搭,SB1_d.jpg,SB1_t.jpg,在售",
+    ]
+    content = ("\n".join([HEADER, *rows]) + "\n").encode("utf-8-sig")
+    with db_session(settings) as conn:
+        catalog.import_products(settings, conn, "winter.csv", content)
+        winter = catalog.get_candidate_products(settings, conn, season="冬", style_preference=["通勤"])
+
+    ids = [p["product_id"] for p in winter]
+    # 当季 6 件 + 放开后的全季节 2 件都在候选里
+    assert len(ids) == 8
+    assert "WT1" in ids and "ST1" in ids
+    # 当季商品仍排在前面，可试衣的春秋衬衫排在其后
+    assert ids.index("WT1") < ids.index("ST1")
+    assert next(p for p in winter if p["product_id"] == "ST1")["tryon_ready"] is True
+
+
 @pytest.fixture()
 def settings_ready(settings):
     """带商品数据（含试衣规范图）的测试环境。"""
