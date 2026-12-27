@@ -423,6 +423,109 @@ def test_candidate_products_filter_and_sort(settings_ready, conn):
     assert tshirt["image_url"] is None
 
 
+# ---------- 购买意向 / 季节与地域 ----------
+
+
+def test_matches_target_rules():
+    jeans = {"category": "下装", "subcategory": "牛仔裤", "name": "直筒深色牛仔裤", "description": ""}
+    shorts = {"category": "下装", "subcategory": "短裤", "name": "纯棉五分短裤", "description": ""}
+    knit = {"category": "上装", "subcategory": "针织衫", "name": "半高领针织衫", "description": ""}
+    tee = {"category": "上装", "subcategory": "T恤", "name": "纯棉圆领T恤", "description": ""}
+    shirt = {"category": "上装", "subcategory": "衬衫", "name": "牛津纺长袖衬衫", "description": ""}
+    shoes = {"category": "鞋", "subcategory": "板鞋", "name": "经典小白鞋", "description": ""}
+    assert catalog.matches_target(jeans, "裤子") is True
+    assert catalog.matches_target(shorts, "裤子") is False
+    assert catalog.matches_target(shorts, "短裤") is True
+    assert catalog.matches_target(knit, "针织衫") is True
+    assert catalog.matches_target(tee, "T恤") is True
+    assert catalog.matches_target(shoes, "鞋") is True
+    assert catalog.matches_target(shirt, "针织衫") is False
+    assert catalog.matches_target(shirt, None) is False
+
+
+def test_candidate_products_prioritize_target_item_and_expand_season(settings_ready, conn):
+    # 冬季当季没有 T恤 → 放开全季节，且意向单品排在候选最前
+    tees = catalog.get_candidate_products(settings_ready, conn, season="冬", target_item="T恤")
+    ids = [p["product_id"] for p in tees]
+    assert "TS001" in ids
+    assert ids[0] == "TS001"
+
+    # 意向是外套（非上装/下装）→ 外套排最前
+    outers = catalog.get_candidate_products(settings_ready, conn, season="冬", target_item="外套")
+    assert outers[0]["product_id"] == "JK001"
+
+    # 多字符季节「春秋」：季节含春或秋的商品算命中（SH001 春秋命中，TS001 夏季不命中）
+    spring_autumn = catalog.get_candidate_products(
+        settings_ready, conn, season="春秋", target_item="衬衫"
+    )
+    assert [p["product_id"] for p in spring_autumn][:2] == ["SH001", "SH002"]
+
+
+def test_recommend_prompt_includes_context_and_intent(settings_ready, conn):
+    first = raw_outfit("TS001", "PT003", style="夏日清爽", name="夏日清爽 · 白T + 卡其裤")
+    second = raw_outfit("TS001", "JN001", style="休闲日常", name="休闲日常 · 白T + 牛仔裤")
+    fake = FakeClient([llm_json(first, second)])
+
+    result = agent.recommend(
+        settings_ready,
+        conn,
+        height_cm=175,
+        weight_kg=68,
+        occasion="日常休闲",
+        target_item="T恤",
+        season_intent="夏",
+        thickness="薄款",
+        client=fake,
+    )
+    assert result["degraded"] is False
+    user_text = fake.calls[0]["messages"][1]["content"]
+    assert "当前环境：" in user_text and "店铺所在地区：中国" in user_text
+    assert "购买意向" in user_text and "「T恤」" in user_text
+    assert "季节意向" in user_text and "夏" in user_text
+    assert "厚薄偏好" in user_text and "薄款" in user_text
+    profile = result["profile"]
+    assert profile["season"] == "夏"
+    assert profile["season_intent"] == "夏"
+    assert profile["target_item"] == "T恤"
+    assert profile["thickness"] == "薄款"
+    assert profile["region"] == "中国"
+
+
+def test_recommend_requires_target_item_in_every_outfit(settings_ready, conn):
+    missing = raw_outfit("SH001", "PT003", style="通勤简约")  # 不含 T恤
+    fixed = raw_outfit("TS001", "PT003", style="通勤简约")
+    other = raw_outfit("TS001", "JN001", style="休闲日常")
+    fake = FakeClient([llm_json(missing, other), llm_json(fixed, other)])
+
+    result = agent.recommend(
+        settings_ready, conn, height_cm=175, weight_kg=68, occasion="通勤", target_item="T恤", client=fake
+    )
+    assert result["degraded"] is False
+    assert len(fake.calls) == 2
+    feedback = fake.calls[1]["messages"][-1]["content"]
+    assert "购买意向" in feedback and "T恤" in feedback
+
+
+def test_fallback_prioritizes_target_item(settings_ready, conn):
+    result = agent.recommend(
+        settings_ready, conn, height_cm=175, weight_kg=68, occasion="通勤", target_item="T恤"
+    )
+    assert result["degraded"] is True
+    for outfit in result["outfits"]:
+        assert any(it["product_id"] == "TS001" for it in outfit["items"])
+
+
+def test_fallback_adds_target_outerwear(settings_ready, conn):
+    result = agent.recommend(
+        settings_ready, conn, height_cm=175, weight_kg=68, occasion="通勤", target_item="外套"
+    )
+    assert result["degraded"] is True
+    for outfit in result["outfits"]:
+        assert "outer" in [it["role"] for it in outfit["items"]]
+        assert outfit["tryon_supported"] is False
+        assert "外套" in outfit["tryon_unsupported_reason"]
+
+
 # ---------- 接口 ----------
 
 
@@ -490,6 +593,49 @@ def test_recommendation_without_session_id_works(client):
     body = resp.json()
     assert body["size_advice"]["top_size"] == "M"
     assert len(body["outfits"]) >= 1
+
+
+def test_recommendation_with_intent_fields(client):
+    _post_import(client)
+    resp = client.post(
+        "/api/recommendations",
+        json={
+            "height_cm": 175,
+            "weight_kg": 68,
+            "occasion": "日常休闲",
+            "target_item": "T恤",
+            "season_intent": "夏",
+            "thickness": "薄款",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["degraded"] is True  # 未配置 API Key → 规则降级，仍按意向优先
+    assert body["profile"]["target_item"] == "T恤"
+    assert body["profile"]["season_intent"] == "夏"
+    assert body["profile"]["thickness"] == "薄款"
+    assert body["profile"]["season"] == "夏"
+    assert body["profile"]["region"] == "中国"
+    for outfit in body["outfits"]:
+        assert any(it["product_id"] == "TS001" for it in outfit["items"])
+
+    # 店内没有意向单品 → 422 并说明是意向问题
+    resp = client.post(
+        "/api/recommendations",
+        json={"height_cm": 175, "weight_kg": 68, "occasion": "通勤", "target_item": "针织衫"},
+    )
+    assert resp.status_code == 422
+    error = resp.json()["error"]
+    assert error["code"] == "NO_CANDIDATE_PRODUCTS"
+    assert "针织衫" in error["message"]
+
+    # 不在选项内的意向值 → 422 参数校验错误
+    resp = client.post(
+        "/api/recommendations",
+        json={"height_cm": 175, "weight_kg": 68, "occasion": "通勤", "target_item": "羽绒服"},
+    )
+    assert resp.status_code == 422
+    assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
 
 
 def test_recommendation_unknown_session_returns_400(client):

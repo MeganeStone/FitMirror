@@ -144,6 +144,9 @@ def create_recommendation(request: Request, payload: RecommendationRequest) -> d
                 notes=payload.notes.strip(),
                 photo_check=session.photo_check if session else None,
                 exclude_outfit_ids=payload.exclude_outfit_ids,
+                target_item=payload.target_item,
+                season_intent=payload.season_intent,
+                thickness=payload.thickness,
             )
         except agent.NoCandidateProductsError as exc:
             raise api_error(422, "NO_CANDIDATE_PRODUCTS", str(exc)) from exc

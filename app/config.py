@@ -51,6 +51,7 @@ class Settings:
     oss_signed_url_ttl_seconds: int = 600
 
     store_name: str = "FitMirror"
+    store_region: str = "中国"
 
     daily_tryon_limit: int = 30
     session_tryon_limit: int = 3
@@ -116,6 +117,7 @@ def load_settings() -> Settings:
         oss_access_key_secret=os.getenv("OSS_ACCESS_KEY_SECRET", "").strip(),
         oss_signed_url_ttl_seconds=_env_int("OSS_SIGNED_URL_TTL_SECONDS", 600),
         store_name=os.getenv("STORE_NAME", "FitMirror").strip() or "FitMirror",
+        store_region=os.getenv("STORE_REGION", "中国").strip() or "中国",
         daily_tryon_limit=_env_int("DAILY_TRYON_LIMIT", 30),
         session_tryon_limit=_env_int("SESSION_TRYON_LIMIT", 3),
         session_ttl_minutes=_env_int("SESSION_TTL_MINUTES", 30),

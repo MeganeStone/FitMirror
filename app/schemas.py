@@ -96,6 +96,12 @@ class RecommendationRequest(BaseModel):
     style_preference: list[str] = Field(default_factory=list, max_length=5)
     budget: float | None = Field(default=None, ge=50, le=100000)
     notes: str = Field(default="", max_length=100)
+    # 购买意向（可选）：想买的单品、季节意向、厚薄偏好；不填则按当前季节 + 店铺地区推荐
+    target_item: Literal[
+        "T恤", "衬衫", "针织衫", "卫衣", "外套", "裤子", "短裤", "鞋", "配饰"
+    ] | None = None
+    season_intent: Literal["春秋", "夏", "冬"] | None = None
+    thickness: Literal["薄款", "常规", "厚款"] | None = None
     exclude_outfit_ids: list[str] = Field(default_factory=list, max_length=20)
 
 
@@ -106,6 +112,11 @@ class RecommendationProfileSchema(BaseModel):
     build: str
     occasion: str
     summary: str
+    season: str = ""
+    region: str = ""
+    target_item: str | None = None
+    season_intent: str | None = None
+    thickness: str | None = None
 
 
 class SizeAdviceSchema(BaseModel):

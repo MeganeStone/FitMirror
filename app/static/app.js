@@ -11,6 +11,9 @@
     occasion: "",
     styles: [],
     budget: "不限",
+    targetItem: "",
+    seasonIntent: "",
+    thickness: "",
     uploading: false,
     requesting: false,
     lastPayload: null,
@@ -292,6 +295,10 @@
     updateProfileUI();
   });
 
+  bindSingleChoice("targetChips", function (value) { state.targetItem = value; });
+  bindSingleChoice("seasonChips", function (value) { state.seasonIntent = value; });
+  bindSingleChoice("thicknessChips", function (value) { state.thickness = value; });
+
   $("styleChips").addEventListener("click", function (event) {
     var chip = event.target.closest(".chip");
     if (!chip) return;
@@ -323,7 +330,10 @@
       occasion: state.occasion,
       style_preference: state.styles.slice(),
       budget: budget,
-      notes: $("inputNotes").value.trim()
+      notes: $("inputNotes").value.trim(),
+      target_item: state.targetItem || null,
+      season_intent: state.seasonIntent || null,
+      thickness: state.thickness || null
     };
   }
 
@@ -338,7 +348,14 @@
   function renderResultProfile(data) {
     var box = $("resultProfile");
     box.replaceChildren();
-    box.appendChild(makeEl("div", data.profile.summary, "profile-summary"));
+    var p = data.profile || {};
+    box.appendChild(makeEl("div", p.summary, "profile-summary"));
+    var ctxParts = [];
+    if (p.season_intent) ctxParts.push("季节意向：" + p.season_intent);
+    else ctxParts.push("当前季节：" + (p.season || "—") + " · 店铺地区：" + (p.region || "—"));
+    if (p.target_item) ctxParts.push("想买：" + p.target_item);
+    if (p.thickness) ctxParts.push(p.thickness);
+    if (ctxParts.length) box.appendChild(makeEl("div", ctxParts.join(" · "), "size-note"));
     var sa = data.size_advice || {};
     var sizeText = "建议尺码：上装 " + (sa.top_size || "—") + " · 下装 " + (sa.bottom_size || "—");
     box.appendChild(makeEl("div", sizeText, "size-advice"));
@@ -575,6 +592,9 @@
       style_preference: payload.style_preference,
       budget: payload.budget,
       notes: payload.notes,
+      target_item: payload.target_item || null,
+      season_intent: payload.season_intent || null,
+      thickness: payload.thickness || null,
       exclude_outfit_ids: excludeOutfitIds || []
     };
 

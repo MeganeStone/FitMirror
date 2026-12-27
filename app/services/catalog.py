@@ -43,6 +43,30 @@ SEASON_CHARS = set("春夏秋冬")
 MAX_DESCRIPTION_LEN = 200
 SIZE_ORDER = {"S": 0, "M": 1, "L": 2, "XL": 3, "XXL": 4, "XXXL": 5}
 
+# 顾客购买意向（常见单品词）→ 商品匹配关键词；未列出的词按子品类/名称/描述包含判断
+TARGET_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "T恤": ("T恤", "短袖"),
+    "针织衫": ("针织衫", "毛衣"),
+    "衬衫": ("衬衫",),
+    "卫衣": ("卫衣",),
+    "短裤": ("短裤",),
+}
+TARGET_CATEGORY_WORDS = {"外套", "鞋", "配饰"}
+
+
+def matches_target(product: dict[str, Any], target: str | None) -> bool:
+    """商品是否符合顾客的购买意向（如「针织衫」「T恤」「裤子」「外套」）。"""
+    if not target:
+        return False
+    category = product.get("category") or ""
+    subcategory = product.get("subcategory") or ""
+    if target == "裤子":
+        return category == "下装" and subcategory != "短裤"
+    if target in TARGET_CATEGORY_WORDS:
+        return category == target
+    haystack = f"{subcategory} {product.get('name') or ''} {product.get('description') or ''}"
+    return category == target or any(k in haystack for k in TARGET_KEYWORDS.get(target, (target,)))
+
 
 class ImportFileError(Exception):
     """整个文件无法解析（空文件 / 缺必需列 / 编码错误等）。"""
@@ -490,13 +514,15 @@ def get_candidate_products(
     style_preference: list[str] | None = None,
     budget: float | None = None,
     limit: int = 40,
+    target_item: str | None = None,
 ) -> list[dict[str, Any]]:
     """筛选推荐候选商品：在售、有库存（某个尺码 > 0）、预算内。
 
-    季节软优先：优先取当季（季节包含当季或「四季」）商品；若当季候选不足 6 件、缺少上装/下装、
-    在预算内凑不出「上装 + 下装」组合，或当季没有「上装 + 下装」都有试衣规范图的组合，
+    季节软优先：优先取当季（季节包含当季或「四季」；season 可传单个季节或组合如「春秋」）
+    商品；若当季候选不足 6 件、缺少上装/下装、在预算内凑不出「上装 + 下装」组合、
+    当季没有「上装 + 下装」都有试衣规范图的组合，或当季没有符合购买意向 target_item 的商品，
     则放开为全季节（仍按当季优先排序）。
-    返回按「当季 > 风格匹配 > 可试衣 > 价格」排序的前 limit 件。
+    返回按「购买意向匹配 > 季节命中 > 风格匹配 > 可试衣 > 价格」排序的前 limit 件。
     """
     rows = conn.execute("SELECT * FROM products WHERE status = '在售' ORDER BY product_id").fetchall()
     pref = set(style_preference or [])
@@ -555,7 +581,12 @@ def get_candidate_products(
     def season_hit(item: dict[str, Any]) -> int:
         if not season:
             return 0
-        return 1 if (item["season"] == "四季" or season in item["season"]) else 0
+        if item["season"] == "四季":
+            return 1
+        return 1 if any(ch in item["season"] for ch in season) else 0
+
+    def intent_hit(item: dict[str, Any]) -> int:
+        return 1 if matches_target(item, target_item) else 0
 
     def has_affordable_pair(subset: list[dict[str, Any]]) -> bool:
         top_prices = [p["price"] for p in subset if p["category"] == "上装"]
@@ -577,12 +608,14 @@ def get_candidate_products(
             len(seasonal) >= MIN_SEASONAL_CANDIDATES
             and has_affordable_pair(seasonal)
             and has_tryon_pair(seasonal)
+            and (not target_item or any(intent_hit(p) for p in seasonal))
         ):
             items = seasonal
 
     def sort_key(item: dict[str, Any]) -> tuple:
         style_hits = sum(1 for tag in item["style_tags"] if tag in pref)
         return (
+            -intent_hit(item),
             -season_hit(item),
             -style_hits,
             0 if item["tryon_ready"] else 1,
