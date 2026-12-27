@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import socket
 
-from fastapi import APIRouter, File, Request, UploadFile
+from fastapi import APIRouter, File, Query, Request, UploadFile
 
 from app.config import Settings
 from app.db import db_session
 from app.errors import api_error
-from app.schemas import ImportResult, ProductListResponse, SummaryResponse
+from app.schemas import ImportResult, ProductItem, ProductListResponse, SummaryResponse
 from app.services import catalog
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -59,6 +59,24 @@ def list_products(
             settings, conn, missing_tryon=missing_tryon, q=q, status=status
         )
     return {"items": items, "total": len(items)}
+
+
+@router.post("/products/{product_id}/image", response_model=ProductItem)
+def upload_product_image(
+    request: Request,
+    product_id: str,
+    type: str = Query(..., description="display=展示图；tryon=试衣规范图"),
+    file: UploadFile = File(...),
+) -> dict:
+    settings = _settings(request)
+    content = file.file.read()
+    try:
+        with db_session(settings) as conn:
+            return catalog.save_product_image(settings, conn, product_id, type, content)
+    except catalog.ProductNotFoundError as exc:
+        raise api_error(404, "PRODUCT_NOT_FOUND", f"商品不存在：{product_id}") from exc
+    except catalog.ProductImageError as exc:
+        raise api_error(400, "IMAGE_INVALID", str(exc)) from exc
 
 
 @router.get("/summary", response_model=SummaryResponse)

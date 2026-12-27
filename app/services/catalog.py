@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from openpyxl import load_workbook
+from PIL import Image, ImageOps
 
 from app.config import Settings
 
@@ -45,6 +46,14 @@ SIZE_ORDER = {"S": 0, "M": 1, "L": 2, "XL": 3, "XXL": 4, "XXXL": 5}
 
 class ImportFileError(Exception):
     """整个文件无法解析（空文件 / 缺必需列 / 编码错误等）。"""
+
+
+class ProductNotFoundError(Exception):
+    """商品不存在。"""
+
+
+class ProductImageError(Exception):
+    """上传的商品图无法使用（格式 / 尺寸 / 大小不合规）。"""
 
 
 def _now() -> str:
@@ -392,6 +401,84 @@ def list_products(
     if missing_tryon:
         items = [p for p in items if not p["tryon_ready"]]
     return items
+
+
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+IMAGE_TYPE_DISPLAY = "display"
+IMAGE_TYPE_TRYON = "tryon"
+
+
+def save_product_image(
+    settings: Settings,
+    conn: sqlite3.Connection,
+    product_id: str,
+    image_type: str,
+    content: bytes,
+) -> dict[str, Any]:
+    """保存上传的商品图（统一转 JPEG）并更新数据库字段；返回更新后的商品。"""
+    row = conn.execute("SELECT * FROM products WHERE product_id = ?", (product_id,)).fetchone()
+    if row is None:
+        raise ProductNotFoundError(product_id)
+    if image_type not in {IMAGE_TYPE_DISPLAY, IMAGE_TYPE_TRYON}:
+        raise ProductImageError("type 只能是 display 或 tryon")
+    if not content:
+        raise ProductImageError("上传的文件为空")
+    if len(content) > MAX_IMAGE_BYTES:
+        raise ProductImageError("图片不能超过 10MB")
+
+    if image_type == IMAGE_TYPE_TRYON:
+        target_dir = settings.products_tryon_dir
+        max_side, quality = 2048, 92
+    else:
+        target_dir = settings.products_display_dir
+        max_side, quality = 1600, 88
+
+    target_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"{product_id}_{image_type}.jpg"
+    target = target_dir / filename
+
+    try:
+        with Image.open(io.BytesIO(content)) as img:
+            img.load()
+            image = ImageOps.exif_transpose(img)
+            width, height = image.size
+            if image_type == IMAGE_TYPE_TRYON and min(width, height) < 150:
+                raise ProductImageError(
+                    f"试衣规范图分辨率过低（{width}×{height}），宽高需在 150~4096px 之间"
+                )
+            # 透明背景铺白底，统一转 RGB
+            if image.mode in ("RGBA", "LA", "P"):
+                rgba = image.convert("RGBA")
+                background = Image.new("RGB", rgba.size, (255, 255, 255))
+                background.paste(rgba, mask=rgba.split()[-1])
+                image = background
+            elif image.mode != "RGB":
+                image = image.convert("RGB")
+            if max(width, height) > max_side:
+                image.thumbnail((max_side, max_side), Image.LANCZOS)
+            image.save(target, format="JPEG", quality=quality, optimize=True)
+    except ProductImageError:
+        raise
+    except Exception as exc:  # Pillow 解析异常类型较多，统一转为图片无效
+        raise ProductImageError("无法解析图片，请上传 JPG / PNG / WEBP 图片") from exc
+
+    if image_type == IMAGE_TYPE_TRYON and target.stat().st_size < 5 * 1024:
+        target.unlink(missing_ok=True)
+        raise ProductImageError("试衣规范图文件过小（<5KB），请上传更清晰的图片")
+
+    column = "image_tryon" if image_type == IMAGE_TYPE_TRYON else "image_display"
+    old_name = row[column] or ""
+    conn.execute(
+        f"UPDATE products SET {column} = ?, updated_at = ? WHERE product_id = ?",
+        (filename, _now(), product_id),
+    )
+    if old_name and old_name != filename:
+        old_path = target_dir / old_name
+        if old_path.is_file():
+            old_path.unlink(missing_ok=True)
+
+    updated = conn.execute("SELECT * FROM products WHERE product_id = ?", (product_id,)).fetchone()
+    return _serialize_product(settings, conn, updated)
 
 
 def get_summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:

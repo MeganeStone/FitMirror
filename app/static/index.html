@@ -4,76 +4,145 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>FitMirror · AI 穿搭顾问</title>
-  <style>
-    :root {
-      --bg: #f6f4f1;
-      --ink: #1c2430;
-      --muted: #6b7280;
-      --accent: #c4632b;
-      --card: #ffffff;
-    }
-    * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; }
-    body {
-      background: radial-gradient(1200px 600px at 50% -10%, #fdeee2 0%, var(--bg) 55%);
-      color: var(--ink);
-      font-family: "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
-    }
-    .card {
-      width: 100%;
-      max-width: 420px;
-      background: var(--card);
-      border-radius: 20px;
-      padding: 36px 28px 28px;
-      box-shadow: 0 20px 50px rgba(28, 36, 48, 0.08);
-      text-align: center;
-    }
-    .brand {
-      font-size: 13px;
-      letter-spacing: 0.28em;
-      color: var(--accent);
-      font-weight: 600;
-    }
-    h1 {
-      font-size: 26px;
-      margin: 14px 0 10px;
-      line-height: 1.35;
-    }
-    p {
-      color: var(--muted);
-      font-size: 14px;
-      line-height: 1.7;
-      margin: 0 0 10px;
-    }
-    a.btn {
-      display: inline-block;
-      margin-top: 18px;
-      padding: 12px 26px;
-      border-radius: 999px;
-      background: var(--ink);
-      color: #fff;
-      text-decoration: none;
-      font-size: 15px;
-    }
-    a.btn:hover { background: var(--accent); }
-    .note {
-      margin-top: 20px;
-      font-size: 12px;
-      color: #9ca3af;
-    }
-  </style>
+  <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <main class="card">
-    <div class="brand">FITMIRROR</div>
-    <h1>AI 穿搭顾问 · 即将上线</h1>
-    <p>上传身形（可选全身照），让穿搭顾问结合店内现货为你推荐搭配，并生成上身效果图。</p>
-    <a class="btn" href="/admin">进入管理页</a>
-    <div class="note">开发中：M0 商品数据已就绪，顾客端 H5 将在后续里程碑上线。</div>
-  </main>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">FITMIRROR</div>
+      <div class="steps hidden" id="steps">
+        <span class="step-dot" data-step="1">照片</span>
+        <span class="step-dot" data-step="2">身形</span>
+        <span class="step-dot" data-step="3">搭配</span>
+        <span class="step-dot" data-step="4">试穿</span>
+      </div>
+    </header>
+
+    <main>
+      <!-- 步骤 0：欢迎页 -->
+      <section class="screen" id="screen-welcome">
+        <div class="hero">
+          <div class="hero-kicker">店里就能用的 AI 穿搭顾问</div>
+          <h1>不知道穿什么？<br>让 AI 帮你挑一身。</h1>
+          <p class="hero-sub">结合店内现货，根据你的身高体重（可选上传全身照），推荐 2~3 套搭配，还能看到上身效果图。</p>
+        </div>
+        <ul class="feature-list">
+          <li><span>01</span>贴身推荐：按体型、场合、预算挑搭配</li>
+          <li><span>02</span>上身效果：AI 试衣生成效果图参考</li>
+          <li><span>03</span>隐私安心：照片仅用于本次生成，不会留存</li>
+        </ul>
+        <div class="cta-wrap">
+          <button class="btn primary" id="btnStart" type="button">开始搭配</button>
+          <p class="privacy-note">照片仅用于本次 AI 试穿生成，生成完成后即删除，不会留存</p>
+        </div>
+      </section>
+
+      <!-- 步骤 1：上传全身照（可选） -->
+      <section class="screen hidden" id="screen-photo">
+        <div class="screen-head">
+          <h2>上传一张全身照</h2>
+          <p class="sub">选填。上传后能看到这套搭配穿在你身上的效果；不上传也可以先看搭配推荐。</p>
+        </div>
+
+        <div class="tips-card">
+          <div class="tips-title">拍出合格照片的小要点</div>
+          <div class="tips-grid">
+            <div class="tip"><b>正面全身</b><span>从头顶到脚完整入镜</span></div>
+            <div class="tip"><b>单人站立</b><span>画面里只有你一个人</span></div>
+            <div class="tip"><b>光线充足</b><span>面向光源，不逆光不昏暗</span></div>
+            <div class="tip"><b>手部自然</b><span>双手垂放，不拿东西遮挡</span></div>
+          </div>
+        </div>
+
+        <input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp" class="hidden">
+
+        <div id="photoIdle" class="cta-wrap">
+          <button class="btn primary" id="btnChoosePhoto" type="button">选择 / 拍摄照片</button>
+          <button class="btn ghost" id="btnSkipPhoto" type="button">跳过照片，直接填写身形</button>
+        </div>
+
+        <div id="photoPreviewWrap" class="preview-card hidden">
+          <img id="photoPreview" class="preview-img" alt="全身照预览">
+          <div id="photoStatus" class="status-area"></div>
+        </div>
+
+        <div id="photoActions" class="photo-actions hidden"></div>
+      </section>
+
+      <!-- 步骤 2：身形与偏好 -->
+      <section class="screen hidden" id="screen-profile">
+        <div class="screen-head">
+          <h2>你的身形与偏好</h2>
+          <p class="sub">只需要基础信息，AI 顾问会结合店内现货为你搭配。</p>
+        </div>
+
+        <div class="form-card">
+          <div class="field-row">
+            <div class="field">
+              <label for="inputHeight">身高 <i>cm</i></label>
+              <input type="number" id="inputHeight" inputmode="numeric" min="150" max="200" placeholder="如 175">
+            </div>
+            <div class="field">
+              <label for="inputWeight">体重 <i>kg</i></label>
+              <input type="number" id="inputWeight" inputmode="numeric" min="40" max="150" placeholder="如 68">
+            </div>
+          </div>
+          <div class="field-hint hidden" id="bodyHint"></div>
+        </div>
+
+        <div class="form-card">
+          <div class="field-label">穿去什么场合 <em>必选</em></div>
+          <div class="chips" id="occasionChips">
+            <button type="button" class="chip" data-value="通勤">通勤</button>
+            <button type="button" class="chip" data-value="约会">约会</button>
+            <button type="button" class="chip" data-value="朋友聚会">朋友聚会</button>
+            <button type="button" class="chip" data-value="日常休闲">日常休闲</button>
+            <button type="button" class="chip" data-value="正式场合">正式场合</button>
+          </div>
+
+          <div class="field-label">偏好的风格 <em>可多选</em></div>
+          <div class="chips" id="styleChips">
+            <button type="button" class="chip" data-value="简约">简约</button>
+            <button type="button" class="chip" data-value="街头">街头</button>
+            <button type="button" class="chip" data-value="复古">复古</button>
+            <button type="button" class="chip" data-value="商务">商务</button>
+            <button type="button" class="chip" data-value="运动">运动</button>
+          </div>
+
+          <div class="field-label">每套预算 <em>可选</em></div>
+          <div class="chips" id="budgetChips">
+            <button type="button" class="chip selected" data-value="不限">不限</button>
+            <button type="button" class="chip" data-value="500">500 内</button>
+            <button type="button" class="chip" data-value="1000">1000 内</button>
+            <button type="button" class="chip" data-value="2000">2000 内</button>
+            <button type="button" class="chip" data-value="custom">自定义</button>
+          </div>
+          <div class="custom-budget hidden" id="customBudgetWrap">
+            <input type="number" id="inputCustomBudget" inputmode="numeric" min="50" max="100000" placeholder="输入每套预算金额（元）">
+          </div>
+
+          <div class="field-label">其他想说的 <em>可选</em></div>
+          <textarea id="inputNotes" maxlength="100" rows="2" placeholder="比如：不喜欢太紧身、想显高一点（100 字内）"></textarea>
+        </div>
+
+        <div class="cta-wrap">
+          <button class="btn primary" id="btnSubmitProfile" type="button" disabled>生成我的搭配</button>
+          <p class="privacy-note" id="profileNote"></p>
+        </div>
+      </section>
+
+      <!-- 步骤 3：待 M2 接入推荐结果 -->
+      <section class="screen hidden" id="screen-pending">
+        <div class="pending-card">
+          <div class="pending-badge">下一步 · M2</div>
+          <h2>信息已准备好</h2>
+          <p class="sub">推荐结果将在下一阶段（M2）接入，届时这里会展示 2~3 套搭配卡片。</p>
+          <div id="pendingSummary" class="pending-summary"></div>
+          <button class="btn ghost" id="btnBackProfile" type="button">返回修改信息</button>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="/static/app.js"></script>
 </body>
 </html>

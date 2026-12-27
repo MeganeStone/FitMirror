@@ -119,6 +119,18 @@
     .badge.ok { color: var(--ok); }
     .badge.miss { color: var(--warn); }
     .badge.none { color: #9ca3af; font-weight: 400; }
+    .img-cell { display: flex; align-items: center; gap: 8px; }
+    .mini-btn {
+      padding: 3px 10px; font-size: 12px; border-radius: 7px;
+      background: transparent; color: var(--ink); border: 1px solid var(--line);
+    }
+    .mini-btn:hover { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .toast {
+      position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
+      background: #1c2430; color: #fff; padding: 10px 18px; border-radius: 10px;
+      font-size: 13px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); z-index: 99;
+      max-width: 80vw;
+    }
     .empty { padding: 28px 16px; text-align: center; color: var(--muted); }
     .name-cell { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
   </style>
@@ -147,7 +159,8 @@
 
     <section class="panel">
       <h2>导入商品表格</h2>
-      <p class="hint">支持 .csv / .xlsx，列名参照 <code>templates/products_import_template.csv</code>；按「商品编号」幂等更新，已有编号会被覆盖更新。开发测试数据可先运行 <code>scripts/seed_mock_data.py</code> 生成。</p>
+      <p class="hint">支持 .csv / .xlsx，列名参照 <code>templates/products_import_template.csv</code>；按「商品编号」幂等更新，已有编号会被覆盖更新。开发测试数据可先运行 <code>scripts/seed_mock_data.py</code> 生成。<br>
+        商品图两类：<b>展示图</b>用于推荐卡片（挂拍/实拍都行）；<b>试衣规范图</b>必须是正面平铺单件的干净白底图（无褶皱遮挡、衣服占画面尽量大），否则试衣效果不可控。暂不支持在线编辑商品字段，请改 CSV 后重新导入。</p>
       <form id="importForm">
         <input type="file" id="importFile" accept=".csv,.xlsx" required>
         <button type="submit" id="importBtn">开始导入</button>
@@ -228,15 +241,67 @@
       return td;
     }
 
-    function buildBadge(configured, exists, missingText) {
+    let toastTimer = null;
+    function showToast(message) {
+      let toast = document.getElementById("toast");
+      if (!toast) {
+        toast = makeEl("div", "", "toast");
+        toast.id = "toast";
+        document.body.appendChild(toast);
+      }
+      toast.textContent = message;
+      toast.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add("hidden"), 4000);
+    }
+
+    async function uploadProductImage(product, type, file, button) {
+      const originalText = button.textContent;
+      button.disabled = true;
+      button.textContent = "上传中…";
+      try {
+        const form = new FormData();
+        form.append("file", file);
+        await api(
+          "/api/admin/products/" + encodeURIComponent(product.product_id) + "/image?type=" + type,
+          { method: "POST", body: form }
+        );
+        showToast("「" + product.name + "」" + (type === "tryon" ? "试衣规范图" : "展示图") + "已更新");
+        await Promise.all([loadSummary(), loadProducts()]);
+      } catch (err) {
+        showToast("上传失败：" + err.message);
+        button.disabled = false;
+        button.textContent = originalText;
+      }
+    }
+
+    function buildImageCell(product, type) {
       const td = document.createElement("td");
+      td.className = "img-cell";
+      const configured = type === "display" ? !!product.image_display : !!product.image_tryon;
+      const exists = type === "display" ? product.image_display_exists : product.image_tryon_exists;
+
       if (exists) {
         td.appendChild(makeEl("span", "✓ 已就绪", "badge ok"));
       } else if (configured) {
-        td.appendChild(makeEl("span", "✗ " + missingText, "badge miss"));
+        td.appendChild(makeEl("span", "✗ 文件缺失", "badge miss"));
       } else {
         td.appendChild(makeEl("span", "— 未配置", "badge none"));
       }
+
+      const btn = makeEl("button", exists || configured ? "替换" : "上传", "mini-btn");
+      btn.type = "button";
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "image/jpeg,image/png,image/webp";
+      input.className = "hidden";
+      btn.addEventListener("click", () => input.click());
+      input.addEventListener("change", () => {
+        const file = input.files && input.files[0];
+        if (file) uploadProductImage(product, type, file, btn);
+      });
+      td.appendChild(btn);
+      td.appendChild(input);
       return td;
     }
 
@@ -262,8 +327,8 @@
           : "未提供";
         tr.appendChild(makeEl("td", stockText));
 
-        tr.appendChild(buildBadge(!!p.image_display, p.image_display_exists, "文件缺失"));
-        tr.appendChild(buildBadge(!!p.image_tryon, p.image_tryon_exists, "文件缺失"));
+        tr.appendChild(buildImageCell(p, "display"));
+        tr.appendChild(buildImageCell(p, "tryon"));
         tr.appendChild(makeEl("td", p.status));
 
         tbody.appendChild(tr);

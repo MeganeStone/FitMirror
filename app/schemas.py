@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class SizeStock(BaseModel):
@@ -57,3 +57,30 @@ class SummaryResponse(BaseModel):
     tryon_today: int
     daily_limit: int
     store_url: str
+
+
+class BodyObservationSchema(BaseModel):
+    build: str = ""
+    shoulder: str = ""
+    proportion: str = ""
+    skin_tone: str = ""
+
+
+class PhotoCheckSchema(BaseModel):
+    usable: bool
+    checked: bool = True
+    is_full_body: bool = True
+    is_front_facing: bool = True
+    single_person: bool = True
+    lighting_ok: bool = True
+    hands_visible: bool = True
+    occluded: bool = False
+    issues: list[str] = Field(default_factory=list)
+    body_observation: BodyObservationSchema = Field(default_factory=BodyObservationSchema)
+    styling_hints: list[str] = Field(default_factory=list)
+
+
+class PhotoUploadResponse(BaseModel):
+    session_id: str
+    expires_at: str
+    photo_check: PhotoCheckSchema
