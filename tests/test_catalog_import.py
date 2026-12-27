@@ -151,6 +151,16 @@ def test_missing_tryon_filter_search_and_summary(client, settings):
     assert summary["store_url"].startswith("http://")
 
 
+def test_store_qr_returns_png_with_request_port(client):
+    summary = client.get("/api/admin/summary", headers={"host": "127.0.0.1:8123"}).json()
+    assert summary["store_url"].endswith(":8123")
+
+    resp = client.get("/api/admin/qr", headers={"host": "127.0.0.1:8123"})
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "image/png"
+    assert resp.content[:8] == b"\x89PNG\r\n\x1a\n"
+
+
 def test_missing_required_columns_returns_400(client):
     content = make_csv(ROW_SHIRT, header="商品编号,商品名称,品类,颜色")
     resp = post_import(client, content)
@@ -247,7 +257,7 @@ def test_health_endpoint(client):
     assert resp.status_code == 200
     body = resp.json()
     assert body["status"] == "ok"
-    assert body["version"] == "0.1.0"
+    assert body["version"] == "1.0.0"
     assert body["store_name"] == "FitMirror"
 
 

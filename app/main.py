@@ -20,7 +20,7 @@ from app.db import db_session, init_db
 from app.services.cleanup import cleanup_generated
 from app.services.sessions import SessionStore
 
-APP_VERSION = "0.1.0"
+APP_VERSION = "1.0.0"
 CLEANUP_INTERVAL_SECONDS = 300
 
 logger = logging.getLogger("fitmirror")

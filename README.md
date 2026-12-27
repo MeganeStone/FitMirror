@@ -2,7 +2,7 @@
 
 男装店 AI 穿搭顾问与虚拟试穿工具：顾客用手机打开 H5，填写身高体重（可选上传全身照），Agent 结合店内真实服装数据推荐 2~3 套搭配，并可调用 AI 试衣模型把选定搭配「穿」到顾客身上生成效果图。
 
-> 当前状态：**开发中** — M0、M1、M2、M3 已完成（真实 Aidge 试衣出图验证通过：约 15~25 秒/张，0.4 元/张）；下一步 M4（打磨与上线自检）。店铺私有数据仅保存在本地 `data/`，不纳入版本控制。
+> 当前状态：**MVP v1.0（M0–M4 已全部完成）**。推荐用百炼 `qwen3.5-plus`，照片预检用 `qwen3.7-flash`，试衣用阿里云 Aidge `AiTryOn`（真实出图约 15~25 秒/张，0.4 元/张，仅成功计费；首次开通 90 天内有免费额度）。店铺数据与顾客照片只保存在本地 `data/`，不纳入版本控制。
 
 ## 文档索引
 
@@ -26,26 +26,92 @@
 - 前端：原生 HTML/CSS/JS H5 单页，由 FastAPI 托管，无构建步骤
 - 存储：本地 `data/`（gitignore）+ 阿里云 OSS 临时签名链接（供试衣 API 拉图，任务后即删）
 
-## 快速开始（开发）
+## 快速开始
+
+### 1. 安装
 
 ```powershell
-# 1. 创建项目内虚拟环境并安装依赖
+# 项目根目录
 uv venv .venv --python 3.11
 uv pip install -r requirements.txt --python .venv
 
-# 2. 生成虚拟测试商品数据（CSV + 占位商品图，写入 data/）并导入本地库
-.\.venv\Scripts\python.exe scripts\seed_mock_data.py
-
-# 3. 启动服务
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
-# 管理页：http://127.0.0.1:8000/admin    健康检查：http://127.0.0.1:8000/api/health
-# 手机（同 WiFi）：http://<电脑局域网IP>:8000/admin
-
-# 4. 运行测试
-.\.venv\Scripts\python.exe -m pytest -q
+# 复制配置模板并填写密钥（.env 不进 Git）
+Copy-Item .env.example .env
 ```
 
-`.env` 从 `.env.example` 复制后填写：`DASHSCOPE_API_KEY`（百炼，北京地域，用于推荐与照片预检）、`OSS_*`（临时签名图片链接）、`AIDGE_API_KEY`（Aidge AiTryOn 试衣）；`TRYON_PROVIDER=mock` 可离线联调试衣流程（不花钱）。未配置 `DASHSCOPE_API_KEY` 时照片预检自动降级为「未检查」，推荐走规则引擎降级。
+`.env` 需要填的密钥：
+
+| 变量 | 说明 |
+|---|---|
+| `DASHSCOPE_API_KEY` | 百炼 API Key（北京地域），用于推荐与照片预检；不填则照片预检自动降级为「未检查」、推荐走规则引擎降级 |
+| `AIDGE_API_KEY` | Aidge 控制台「额度与 API Key」创建的 API Key（Bearer），用于真实试衣 |
+| `OSS_ENDPOINT` / `OSS_BUCKET` / `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET` | 临时签名图片链接（试衣 API 拉图用）；bucket 需设为**私有** |
+| `TRYON_PROVIDER` | `aidge` 为真实试衣；`mock` 为离线联调（不花钱、不出真实效果图） |
+
+其余可调项见 [.env.example](.env.example)（单客每会话试衣上限 `SESSION_TRYON_LIMIT=3`、全店每日上限 `DAILY_TRYON_LIMIT=30`、会话 30 分钟、效果图保留 24 小时等）。
+
+### 2. 初始化测试数据（可选）
+
+```powershell
+# 生成 21 件虚拟测试商品（CSV + 占位商品图，写入 data/）并导入本地库
+.\.venv\Scripts\python.exe scripts\seed_mock_data.py
+```
+
+### 3. 启动服务
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+- 管理页（店里电脑）：<http://127.0.0.1:8000/admin>
+- 健康检查：<http://127.0.0.1:8000/api/health>
+- 顾客端：手机与电脑连同一个 WiFi 后扫码访问（见下节）
+
+### 4. 检查
+
+```powershell
+# 单元测试
+.\.venv\Scripts\python.exe -m pytest -q
+
+# 离线冒烟（不连外网、不花钱：health → 导入 → 传照片 → 推荐 → 试衣 mock）
+.\.venv\Scripts\python.exe scripts\smoke_test.py
+```
+
+## 店内使用（局域网模式）
+
+1. 店里电脑启动服务，打开 `/admin`，顶部概览会显示「顾客扫码访问（手机需连店内 WiFi）」和二维码（`GET /api/admin/qr` 生成，可截图打印贴在收银台）。
+2. 导入商品：用 `templates/products_import_template.csv` 填写商品表格（CSV/XLSX），在管理页上传导入；逐行报错会显示行号与原因。
+3. 维护商品图：每个商品两类图——**展示图**（推荐卡片用，挂拍/实拍均可）、**试衣规范图**（平铺白底，试衣用）。缺试衣规范图的商品可推荐但不可试衣。
+4. 顾客手机连店里 WiFi → 扫码（或直接输入 `http://<电脑局域网IP>:8000`）→ 上传全身照（可跳过）→ 填身高体重/场合/风格/预算 → 看 2~3 套推荐 → 点某套「生成上身效果」→ 等待约 15~25 秒 → 保存效果图（图上带「AI 生成」角标，页内提示以实物为准）。
+5. 费用护栏：只有顾客点击「生成上身效果」才调用 Aidge（0.4 元/张，仅成功计费，失败不扣）。每会话最多 3 张（`SESSION_TRYON_LIMIT`，同套重复点击直接复用缓存不占名额），全店每日最多 30 张（`DAILY_TRYON_LIMIT`）；管理页概览显示今日已用张数。在家扫同一码打不开（仅局域网可达），不会产生费用。
+6. 隐私：顾客照片只存 `data/tmp/`（会话 30 分钟过期后清理），试衣时上传到 OSS 临时目录并在任务结束后立即删除；效果图存 `data/generated/`，24 小时后自动清理；照片不写数据库。
+
+## 手机真机走查清单（上线前）
+
+- [ ] 电脑启动服务后，手机连同一 WiFi 扫码能打开 H5（打不开先查 Windows 防火墙是否放行 8000 端口）
+- [ ] 上传合规全身照：显示预览与「适合试衣」；半身/多人/过暗照片给出可操作提示，且可跳过照片继续
+- [ ] 填写身高体重等 → 推荐 2~3 套，尺码/预算合理、无虚构商品，可「换一批」
+- [ ] 点某套「生成上身效果」→ 进度文案推进 → 出图带「AI 生成」角标 → 保存图片成功（iOS 微信内可长按保存）
+- [ ] 同一套再次点击 → 直接返回缓存结果，不重复扣费
+- [ ] 含外套/鞋/配饰或单品缺试衣规范图的搭配：按钮置灰并说明原因
+- [ ] 浏览器控制台无报错/警告
+- [ ] 重启服务后：旧会话提示重新开始；24 小时内生成的效果图仍可打开
+- [ ] 管理页：导入 → 商品列表/筛选 → 上传展示图/试衣规范图 → 二维码正常显示
+
+## 常见问题
+
+| 现象 | 原因与处理 |
+|---|---|
+| 手机扫码打不开 | 手机和电脑必须连同一个 WiFi；确认电脑防火墙放行 8000 端口（Windows 首次启动会弹窗，选「允许」）；可在管理页确认显示的地址是本机局域网 IP |
+| 地址显示 `127.0.0.1` | 电脑未联网或网卡异常，无法探测局域网 IP；连上路由器后重启服务 |
+| 某套搭配不能试衣 | 该套含外套/鞋/配饰（当前仅支持上装+下装），或单品没有试衣规范图；到 `/admin` 补传平铺白底图 |
+| 提示今日次数用完 | 全店每日 30 张上限，次日自动重置；紧急可在 `.env` 调大 `DAILY_TRYON_LIMIT` 后重启 |
+| 提示本单次数用完 | 单个顾客会话最多 3 张；刷新页面重新填写即新会话（全店每日上限仍然生效） |
+| 试衣失败 | 多为图片格式/网络超时，界面上可点「重新生成」；失败任务不计入限额、不扣费 |
+| 效果图打不开 | 结果图保留 24 小时，过期后自动清理 |
+| 推荐变成了模板文案 | LLM 输出校验失败触发了规则降级（`degraded=true`），一般是 `.env` 未配置 `DASHSCOPE_API_KEY` 或网络异常 |
+| 想先不花钱联调 | `.env` 设 `TRYON_PROVIDER=mock`，试衣返回占位效果图，全流程可走通 |
+| 清空数据重新开始 | 停止服务，删除 `data/`，重新执行 `scripts/seed_mock_data.py`（或启动后到 `/admin` 导入真实商品表） |
 
 ## 目录
 
@@ -53,7 +119,7 @@ uv pip install -r requirements.txt --python .venv
 app/         FastAPI 应用（api/ 路由、services/ 业务、static/ 前端页面）
 docs/        设计文档
 templates/   商品导入 CSV 模板
-scripts/     工具脚本（seed_mock_data.py 生成虚拟测试数据）
+scripts/     工具脚本（seed_mock_data.py 生成虚拟测试数据；smoke_test.py 离线冒烟）
 tests/       pytest 单测
 data/        本地私有数据（不进 Git）
 ```

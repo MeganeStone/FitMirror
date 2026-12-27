@@ -38,6 +38,8 @@
     .brand { font-size: 17px; font-weight: 700; letter-spacing: 0.04em; }
     .brand span { font-weight: 400; font-size: 13px; opacity: 0.7; margin-left: 8px; }
     .store-url { font-size: 12px; color: #cbd5e1; word-break: break-all; }
+    .store-box { display: flex; align-items: center; gap: 12px; }
+    .store-qr { width: 76px; height: 76px; background: #fff; border-radius: 8px; padding: 4px; display: block; }
     main { max-width: 1180px; margin: 0 auto; padding: 22px 24px 48px; }
     .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 18px; }
     .card {
@@ -138,7 +140,10 @@
 <body>
   <header class="top">
     <div class="brand">FitMirror<span>管理页</span></div>
-    <div class="store-url" id="storeUrl"></div>
+    <div class="store-box">
+      <div class="store-url" id="storeUrl"></div>
+      <img id="storeQr" class="store-qr hidden" alt="顾客访问二维码">
+    </div>
   </header>
 
   <main>
@@ -223,7 +228,14 @@
       $("sumMissing").textContent = s.missing_tryon_image;
       $("sumTryon").textContent = s.tryon_today;
       $("sumLimit").textContent = s.daily_limit;
-      $("storeUrl").textContent = s.store_url ? ("顾客访问地址（开发中，M1 起可用）：" + s.store_url) : "";
+      $("storeUrl").textContent = s.store_url
+        ? ("顾客扫码访问（手机需连店内 WiFi）：" + s.store_url)
+        : "";
+      if (s.store_url) {
+        var qr = $("storeQr");
+        qr.src = "/api/admin/qr?t=" + Date.now();
+        qr.classList.remove("hidden");
+      }
     }
 
     function buildThumb(product) {

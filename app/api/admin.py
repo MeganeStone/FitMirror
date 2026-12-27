@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import io
 import socket
 
+import qrcode
 from fastapi import APIRouter, File, Query, Request, UploadFile
+from fastapi.responses import Response
 
 from app.config import Settings
 from app.db import db_session
@@ -84,4 +87,16 @@ def summary(request: Request) -> dict:
     settings = _settings(request)
     with db_session(settings) as conn:
         data = catalog.get_summary(settings, conn)
-    return {**data, "store_url": _lan_url(settings.port)}
+    return {**data, "store_url": _lan_url(request.url.port or settings.port)}
+
+
+@router.get("/qr")
+def store_qr(request: Request) -> Response:
+    """返回店内访问地址（局域网）的二维码 PNG：可展示在管理页给顾客扫，或打印贴收银台。"""
+    settings = _settings(request)
+    image = qrcode.make(_lan_url(request.url.port or settings.port))
+    buf = io.BytesIO()
+    image.save(buf, format="PNG")
+    return Response(
+        content=buf.getvalue(), media_type="image/png", headers={"Cache-Control": "no-store"}
+    )
