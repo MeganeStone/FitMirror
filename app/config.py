@@ -53,6 +53,7 @@ class Settings:
     store_name: str = "FitMirror"
 
     daily_tryon_limit: int = 30
+    session_tryon_limit: int = 3
     session_ttl_minutes: int = 30
     result_retention_hours: int = 24
     allow_nonstandard_tryon: bool = False
@@ -116,6 +117,7 @@ def load_settings() -> Settings:
         oss_signed_url_ttl_seconds=_env_int("OSS_SIGNED_URL_TTL_SECONDS", 600),
         store_name=os.getenv("STORE_NAME", "FitMirror").strip() or "FitMirror",
         daily_tryon_limit=_env_int("DAILY_TRYON_LIMIT", 30),
+        session_tryon_limit=_env_int("SESSION_TRYON_LIMIT", 3),
         session_ttl_minutes=_env_int("SESSION_TTL_MINUTES", 30),
         result_retention_hours=_env_int("RESULT_RETENTION_HOURS", 24),
         allow_nonstandard_tryon=_env_bool("ALLOW_NONSTANDARD_TRYON", False),

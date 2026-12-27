@@ -200,6 +200,8 @@ def create_tryon(
             result = tryon_service.submit_or_reuse(settings, conn, session, outfit)
         except tryon_service.TryOnUnsupportedError as exc:
             raise api_error(422, "TRYON_UNSUPPORTED_PRODUCT", str(exc)) from exc
+        except tryon_service.SessionLimitError as exc:
+            raise api_error(429, "SESSION_TRYON_LIMIT_REACHED", str(exc)) from exc
         except tryon_service.DailyLimitError as exc:
             raise api_error(429, "DAILY_LIMIT_REACHED", str(exc)) from exc
 

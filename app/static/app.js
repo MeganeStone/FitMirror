@@ -395,7 +395,7 @@
     $("tryonStage").textContent = text || "AI 正在为你换上这套搭配…";
   }
 
-  function showTryonError(message, sessionExpired) {
+  function showTryonError(message, sessionExpired, canRetry) {
     stopTryonPoll();
     state.tryonSessionExpired = !!sessionExpired;
     $("tryonLoading").classList.add("hidden");
@@ -403,6 +403,7 @@
     $("tryonError").classList.remove("hidden");
     $("tryonErrorMsg").textContent = message || "AI 试衣生成失败，请稍后重试";
     $("btnTryonRetry").textContent = sessionExpired ? "重新上传全身照" : "重新生成";
+    $("btnTryonRetry").classList.toggle("hidden", canRetry === false);
     window.scrollTo(0, 0);
   }
 
@@ -489,6 +490,8 @@
       if (err.code === "SESSION_NOT_FOUND" || err.code === "SESSION_PHOTO_REQUIRED") {
         clearSession();
         showTryonError(err.message || "全身照会话已过期，请重新上传全身照后再试", true);
+      } else if (err.code === "SESSION_TRYON_LIMIT_REACHED" || err.code === "DAILY_LIMIT_REACHED") {
+        showTryonError(err.message || "试衣次数已达上限", false, false);
       } else {
         showTryonError(err.message || "提交试衣任务失败，请稍后重试", false);
       }

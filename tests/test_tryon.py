@@ -214,6 +214,45 @@ def test_tryon_daily_limit(mock_settings):
         assert "上限 1 次" in error["message"]
 
 
+def test_session_tryon_limit_and_cache_reuse(mock_client, mock_settings):
+    session_id, _ = prepare_session(mock_client)
+    session = mock_client.app.state.sessions.get(session_id)
+    base = session.outfits["o1"]
+
+    def make_outfit(outfit_id: str, top_size: str, bottom_size: str) -> dict:
+        return {
+            "outfit_id": outfit_id,
+            "name": f"测试搭配 {outfit_id}",
+            "style": "测试风格",
+            "items": [
+                {**base["items"][0], "recommended_size": top_size},
+                {**base["items"][1], "recommended_size": bottom_size},
+            ],
+            "price_total": base["price_total"],
+            "tryon_supported": True,
+            "tryon_unsupported_reason": None,
+        }
+
+    # 同一会话前 3 张不同搭配都能生成
+    for oid, top_size, bottom_size in (("o1", "L", "L"), ("o2", "M", "L"), ("o3", "XL", "L")):
+        session.outfits[oid] = make_outfit(oid, top_size, bottom_size)
+        resp = mock_client.post("/api/tryon", json={"session_id": session_id, "outfit_id": oid})
+        assert resp.status_code == 202, resp.text
+
+    # 第 4 张不同搭配 → 429 SESSION_TRYON_LIMIT_REACHED
+    session.outfits["o4"] = make_outfit("o4", "L", "XL")
+    resp = mock_client.post("/api/tryon", json={"session_id": session_id, "outfit_id": "o4"})
+    assert resp.status_code == 429
+    error = resp.json()["error"]
+    assert error["code"] == "SESSION_TRYON_LIMIT_REACHED"
+    assert "3 张" in error["message"]
+
+    # 已达上限时，已生成过的同一套仍可复用缓存（不占新名额）
+    resp = mock_client.post("/api/tryon", json={"session_id": session_id, "outfit_id": "o1"})
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "succeeded"
+
+
 def test_tryon_requires_oss_and_api_key_config(settings):
     # 默认 settings：TRYON_PROVIDER=aidge，但未配置 OSS / AIDGE_API_KEY
     s = replace(settings)

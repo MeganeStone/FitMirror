@@ -51,6 +51,10 @@ class DailyLimitError(Exception):
     """超过每日试衣次数上限。"""
 
 
+class SessionLimitError(Exception):
+    """单个顾客会话超过试衣张数上限（缓存的同套搭配不占次数）。"""
+
+
 class TaskNotFoundError(Exception):
     """试衣任务不存在。"""
 
@@ -143,6 +147,17 @@ def submit_or_reuse(
                 "result_url": result_url_for(cached),
             },
         }
+
+    # 单客会话上限：只统计未失败的任务（失败的调用不占用顾客名额）
+    session_used = conn.execute(
+        "SELECT COUNT(*) AS c FROM tryon_tasks WHERE session_id = ? AND status != 'failed'",
+        (session.session_id,),
+    ).fetchone()["c"]
+    if session_used >= settings.session_tryon_limit:
+        raise SessionLimitError(
+            f"本次已生成 {settings.session_tryon_limit} 张上身效果图（达到上限），"
+            "建议直接到店试穿实物；如需继续，可让店员重新开始一次搭配"
+        )
 
     today = date.today().isoformat()
     usage = conn.execute("SELECT count FROM tryon_usage WHERE day = ?", (today,)).fetchone()
