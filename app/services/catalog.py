@@ -43,19 +43,34 @@ SEASON_CHARS = set("春夏秋冬")
 MAX_DESCRIPTION_LEN = 200
 SIZE_ORDER = {"S": 0, "M": 1, "L": 2, "XL": 3, "XXL": 4, "XXXL": 5}
 
-# 顾客购买意向（常见单品词）→ 商品匹配关键词；未列出的词按子品类/名称/描述包含判断
+# 顾客购买意向（男装常见单品词）→ 商品匹配关键词；未列出的词按子品类/名称/描述包含判断
 TARGET_KEYWORDS: dict[str, tuple[str, ...]] = {
+    # 上装
     "T恤": ("T恤", "短袖"),
-    "针织衫": ("针织衫", "毛衣"),
     "衬衫": ("衬衫",),
+    "Polo衫": ("polo",),
+    "针织衫": ("针织衫", "毛衣", "开衫"),
     "卫衣": ("卫衣",),
+    "打底衫": ("打底",),
+    # 外套
+    "羽绒服": ("羽绒",),
+    "大衣": ("大衣",),
+    "夹克": ("夹克",),
+    "西装": ("西装",),
+    "风衣": ("风衣",),
+    # 下装
+    "休闲裤": ("休闲裤",),
+    "牛仔裤": ("牛仔裤",),
+    "西裤": ("西裤",),
+    "工装裤": ("工装裤",),
+    "运动裤": ("运动裤", "束脚"),
     "短裤": ("短裤",),
 }
 TARGET_CATEGORY_WORDS = {"外套", "鞋", "配饰"}
 
 
 def matches_target(product: dict[str, Any], target: str | None) -> bool:
-    """商品是否符合顾客的购买意向（如「针织衫」「T恤」「裤子」「外套」）。"""
+    """商品是否符合顾客的购买意向（如「针织衫」「羽绒服」「牛仔裤」「外套」）。"""
     if not target:
         return False
     category = product.get("category") or ""
@@ -64,8 +79,8 @@ def matches_target(product: dict[str, Any], target: str | None) -> bool:
         return category == "下装" and subcategory != "短裤"
     if target in TARGET_CATEGORY_WORDS:
         return category == target
-    haystack = f"{subcategory} {product.get('name') or ''} {product.get('description') or ''}"
-    return category == target or any(k in haystack for k in TARGET_KEYWORDS.get(target, (target,)))
+    haystack = f"{subcategory} {product.get('name') or ''} {product.get('description') or ''}".lower()
+    return category == target or any(k.lower() in haystack for k in TARGET_KEYWORDS.get(target, (target,)))
 
 
 class ImportFileError(Exception):

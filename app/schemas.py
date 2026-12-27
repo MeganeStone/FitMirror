@@ -97,8 +97,12 @@ class RecommendationRequest(BaseModel):
     budget: float | None = Field(default=None, ge=50, le=100000)
     notes: str = Field(default="", max_length=100)
     # 购买意向（可选）：想买的单品、季节意向、厚薄偏好；不填则按当前季节 + 店铺地区推荐
+    # 「外套 / 裤子」为通用兜底选项（前端已细分为羽绒服/大衣/夹克/西装/风衣与各类裤装）
     target_item: Literal[
-        "T恤", "衬衫", "针织衫", "卫衣", "外套", "裤子", "短裤", "鞋", "配饰"
+        "T恤", "衬衫", "Polo衫", "针织衫", "卫衣", "打底衫",
+        "外套", "羽绒服", "大衣", "夹克", "西装", "风衣",
+        "裤子", "休闲裤", "牛仔裤", "西裤", "工装裤", "运动裤", "短裤",
+        "鞋", "配饰",
     ] | None = None
     season_intent: Literal["春秋", "夏", "冬"] | None = None
     thickness: Literal["薄款", "常规", "厚款"] | None = None

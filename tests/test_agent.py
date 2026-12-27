@@ -433,6 +433,14 @@ def test_matches_target_rules():
     tee = {"category": "上装", "subcategory": "T恤", "name": "纯棉圆领T恤", "description": ""}
     shirt = {"category": "上装", "subcategory": "衬衫", "name": "牛津纺长袖衬衫", "description": ""}
     shoes = {"category": "鞋", "subcategory": "板鞋", "name": "经典小白鞋", "description": ""}
+    polo = {"category": "上装", "subcategory": "Polo衫", "name": "长袖珠地棉Polo衫", "description": ""}
+    down = {"category": "外套", "subcategory": "羽绒服", "name": "轻薄羽绒服", "description": ""}
+    coat = {"category": "外套", "subcategory": "大衣", "name": "双面呢短大衣", "description": ""}
+    trench = {"category": "外套", "subcategory": "风衣", "name": "中长款翻领风衣", "description": ""}
+    cargo = {"category": "下装", "subcategory": "休闲裤", "name": "多袋工装裤", "description": ""}
+    cargo_jacket = {"category": "外套", "subcategory": "夹克", "name": "多袋工装夹克", "description": ""}
+    jogger = {"category": "下装", "subcategory": "运动裤", "name": "针织束脚运动裤", "description": ""}
+    thermal = {"category": "上装", "subcategory": "T恤", "name": "德绒保暖打底衫", "description": ""}
     assert catalog.matches_target(jeans, "裤子") is True
     assert catalog.matches_target(shorts, "裤子") is False
     assert catalog.matches_target(shorts, "短裤") is True
@@ -441,6 +449,16 @@ def test_matches_target_rules():
     assert catalog.matches_target(shoes, "鞋") is True
     assert catalog.matches_target(shirt, "针织衫") is False
     assert catalog.matches_target(shirt, None) is False
+    assert catalog.matches_target(polo, "Polo衫") is True
+    assert catalog.matches_target(down, "羽绒服") is True
+    assert catalog.matches_target(coat, "大衣") is True
+    assert catalog.matches_target(trench, "风衣") is True
+    assert catalog.matches_target(jeans, "牛仔裤") is True
+    assert catalog.matches_target(cargo, "工装裤") is True
+    assert catalog.matches_target(cargo_jacket, "工装裤") is False
+    assert catalog.matches_target(jogger, "运动裤") is True
+    assert catalog.matches_target(thermal, "打底衫") is True
+    assert catalog.matches_target(tee, "羽绒服") is False
 
 
 def test_candidate_products_prioritize_target_item_and_expand_season(settings_ready, conn):
@@ -632,7 +650,7 @@ def test_recommendation_with_intent_fields(client):
     # 不在选项内的意向值 → 422 参数校验错误
     resp = client.post(
         "/api/recommendations",
-        json={"height_cm": 175, "weight_kg": 68, "occasion": "通勤", "target_item": "羽绒服"},
+        json={"height_cm": 175, "weight_kg": 68, "occasion": "通勤", "target_item": "羽绒裤"},
     )
     assert resp.status_code == 422
     assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
