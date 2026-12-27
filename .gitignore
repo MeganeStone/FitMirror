@@ -37,6 +37,7 @@ models/
 # 编辑器 / 系统
 .vscode/
 .idea/
+.screenshots/
 .DS_Store
 Thumbs.db
 

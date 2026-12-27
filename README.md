@@ -2,13 +2,13 @@
 
 男装店 AI 穿搭顾问与虚拟试穿工具：顾客用手机打开 H5，填写身高体重（可选上传全身照），Agent 结合店内真实服装数据推荐 2~3 套搭配，并可调用 AI 试衣模型把选定搭配「穿」到顾客身上生成效果图。
 
-> 当前状态：**设计阶段**（文档评审中，尚未开始编码）。店铺私有数据（商品数据、客户照片、生成结果）仅保存在本地，不纳入版本控制。
+> 当前状态：**开发中** — M0 已完成（项目骨架、商品 CSV/XLSX 导入、管理页最小版、虚拟测试数据脚本）；下一步 M1（照片上传 + 顾客画像 + 尺码规则）。店铺私有数据仅保存在本地 `data/`，不纳入版本控制。
 
 ## 文档索引
 
 | 文档 | 内容 |
 |---|---|
-| [01 · 需求与范围](docs/01-需求与范围.md) | 项目定位、用户旅程、功能清单、默认假设、待确认问题 |
+| [01 · 需求与范围](docs/01-需求与范围.md) | 项目定位、用户旅程、功能清单、默认假设、待确认问题（已确认） |
 | [02 · 架构设计](docs/02-架构设计.md) | 架构图、技术选型、模块与目录、核心时序、关键决策、配置项、成本 |
 | [03 · Agent 与推荐设计](docs/03-Agent与推荐设计.md) | 工具定义、照片预检、尺码规则、推荐 JSON 结构、校验降级、评测用例 |
 | [04 · 数据设计](docs/04-数据设计.md) | 商品字段 / CSV 模板、尺码表、商品图规范、SQLite 表结构、隐私与清理 |
@@ -26,10 +26,34 @@
 - 前端：原生 HTML/CSS/JS H5 单页，由 FastAPI 托管，无构建步骤
 - 存储：本地 `data/`（gitignore）+ 阿里云 OSS 临时签名链接（供试衣 API 拉图，任务后即删）
 
+## 快速开始（开发）
+
+```powershell
+# 1. 创建项目内虚拟环境并安装依赖
+uv venv .venv --python 3.11
+uv pip install -r requirements.txt --python .venv
+
+# 2. 生成虚拟测试商品数据（CSV + 占位商品图，写入 data/）并导入本地库
+.\.venv\Scripts\python.exe scripts\seed_mock_data.py
+
+# 3. 启动服务
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+# 管理页：http://127.0.0.1:8000/admin    健康检查：http://127.0.0.1:8000/api/health
+# 手机（同 WiFi）：http://<电脑局域网IP>:8000/admin
+
+# 4. 运行测试
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+`.env` 从 `.env.example` 复制后填写（M0 阶段不强制，M2 起需要 `DASHSCOPE_API_KEY`）。
+
 ## 目录
 
 ```text
-docs/       设计文档（当前仓库主要内容）
-templates/  商品导入 CSV 模板
-data/       本地私有数据（不进 Git，编码阶段创建）
+app/         FastAPI 应用（api/ 路由、services/ 业务、static/ 前端页面）
+docs/        设计文档
+templates/   商品导入 CSV 模板
+scripts/     工具脚本（seed_mock_data.py 生成虚拟测试数据）
+tests/       pytest 单测
+data/        本地私有数据（不进 Git）
 ```
